@@ -14,6 +14,15 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class BreakdownLmTemplateExport implements FromCollection, WithHeadings, ShouldAutoSize, WithStyles
 {
+    protected $bulan;
+    protected $tahun;
+
+    public function __construct($bulan = null, $tahun = null)
+    {
+        $this->bulan = $bulan ? (int)$bulan : (int)date('n');
+        $this->tahun = $tahun ? (int)$tahun : (int)date('Y');
+    }
+
     public function collection()
     {
         $user = Auth::user();
@@ -51,9 +60,18 @@ class BreakdownLmTemplateExport implements FromCollection, WithHeadings, ShouldA
         }
 
         // Filter dan Ambil Data WIG beserta LM
+        $bulan = $this->bulan;
         $wigsQuery = MasterWig::where('is_approved', true)
-            ->with(['masterLms' => function($q) {
+            ->with(['masterLms' => function($q) use ($bulan) {
                 $q->where('is_approved', true);
+                if ($bulan) {
+                    $q->activeInMonth($bulan);
+                } else {
+                    $q->where(function($sub) {
+                        $sub->where('is_active', true)
+                            ->orWhereNull('is_active');
+                    });
+                }
             }]);
 
         $userMatrixGroup = $user ? trim((string)($user->matrix_group_id ?? 'ALL')) : 'ALL';
@@ -95,8 +113,8 @@ class BreakdownLmTemplateExport implements FromCollection, WithHeadings, ShouldA
 
             // Urutkan LM secara berurutan (LM 1, LM 2, dst)
             $lms = $wig->masterLms->sort(function($a, $b) {
-                preg_match('/LM\s*-?\s*(\d+)/i', $a->judul_lm ?? '', $mA);
-                preg_match('/LM\s*-?\s*(\d+)/i', $b->judul_lm ?? '', $mB);
+                preg_match('/LM\s*[-.]?\s*(\d+)/i', $a->judul_lm ?? '', $mA);
+                preg_match('/LM\s*[-.]?\s*(\d+)/i', $b->judul_lm ?? '', $mB);
                 $numA = isset($mA[1]) ? (int)$mA[1] : 999;
                 $numB = isset($mB[1]) ? (int)$mB[1] : 999;
                 if ($numA === $numB) {
@@ -144,14 +162,20 @@ class BreakdownLmTemplateExport implements FromCollection, WithHeadings, ShouldA
                 }
 
                 // 3. Tambahkan UP2D paling bawah HANYA untuk WIG 4 dan HANYA jika bukan level UP3
-                if (($isSuperAdmin || $isUid) && preg_match('/WIG\s*-?\s*4\b/i', $wig->judul ?? '')) {
+                $isWig4 = preg_match('/WIG\s*-?\s*4\b/i', $wig->judul ?? '') 
+                    || str_contains(strtolower($wig->judul ?? ''), 'frequency rate') 
+                    || str_contains(strtolower($wig->judul ?? ''), 'zero accident') 
+                    || str_contains(strtolower($wig->divisi ?? ''), 'k3l');
+                if (($isSuperAdmin || $isUid) && $isWig4) {
                     $up2dUnit = \App\Models\MasterUnit::where('type', 'UP2D')->first();
-                    $rows->push([
-                        $wig->judul ?? '1',
-                        $lm->judul_lm ?? '',
-                        $up2dUnit ? $up2dUnit->name : 'UP2D',
-                        '', '', '', '', '', ''
-                    ]);
+                    if ($up2dUnit) {
+                        $rows->push([
+                            $wig->judul ?? '1',
+                            $lm->judul_lm ?? '',
+                            $up2dUnit->name,
+                            '', '', '', '', '', ''
+                        ]);
+                    }
                 }
             }
         }

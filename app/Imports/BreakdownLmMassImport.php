@@ -129,47 +129,15 @@ class BreakdownLmMassImport implements ToCollection, WithCalculatedFormulas
                     continue; 
                 }
 
-                $lm = null;
-                
-                // Cari prefix LM-X
-                preg_match("/LM-\d+/i", $judulLm, $matches);
-                $lmCode = $matches[0] ?? null;
-
-                if ($noWig && $lmCode) {
-                    $wig = null;
-                    if (is_numeric($noWig) && $noWig > 0 && $noWig < 100) {
-                        // It might be an ID or just a number 1, 2, 3
-                        $wig = \App\Models\MasterWig::find($noWig);
-                        if (!$wig) {
-                            $wig = \App\Models\MasterWig::where("judul", "like", "WIG " . trim($noWig) . "%")->orWhere("judul", "like", trim($noWig) . "%")->first();
-                        }
-                    } else {
-                        $wig = \App\Models\MasterWig::where("judul", "like", trim($noWig) . "%")->orWhere("judul", "like", "%" . trim($noWig) . "%")->first();
-                    }
-                    
-                    if ($wig) {
-                        $lm = MasterLm::where("wig_id", $wig->id)->where("judul_lm", "like", $lmCode . "%")->first();
-                    }
+                $wig = null;
+                if ($noWig) {
+                    $wig = $this->findMatchingWig($noWig);
                 }
 
-                if (!$lm) {
-                    $lm = MasterLm::where("judul_lm", "like", "%" . trim($judulLm) . "%")->first();
-                }
-
-                if (!$lm && $lmCode) {
-                    $candidates = MasterLm::where("judul_lm", "like", $lmCode . "%")->get();
-                    $bestMatch = null;
-                    $highestSim = 0;
-                    foreach ($candidates as $candidate) {
-                        similar_text(strtolower(trim($judulLm)), strtolower(trim($candidate->judul_lm)), $percent);
-                        if ($percent > $highestSim) {
-                            $highestSim = $percent;
-                            $bestMatch = $candidate;
-                        }
-                    }
-                    if ($highestSim > 70) {
-                        $lm = $bestMatch;
-                    }
+                $lm = $this->findMatchingLm($judulLm, $wig);
+                if (!$lm && $wig) {
+                    // Fallback search across all WIGs if not matched in specific WIG
+                    $lm = $this->findMatchingLm($judulLm, null);
                 }
 
                 if (!$lm) {
@@ -239,7 +207,8 @@ class BreakdownLmMassImport implements ToCollection, WithCalculatedFormulas
                                 "angka_target" => $angka,
                                 "satuan_id" => $lm->satuan_id,
                                 "bulan" => $this->bulan,
-                                "tahun" => $this->tahun
+                                "tahun" => $this->tahun,
+                                "is_approved" => true,
                             ]
                         );
                     }
@@ -255,8 +224,17 @@ class BreakdownLmMassImport implements ToCollection, WithCalculatedFormulas
             }
 
             // Auto-accumulate UP3 targets for WIG 4 (K3L)
-            $wig4s = \App\Models\MasterWig::where('judul', 'like', '%WIG 4%')->orWhere('judul', 'like', '%FREQUENCY RATE ACCIDENT%')->pluck('id');
-            $lm4s = \App\Models\MasterLm::whereIn('wig_id', $wig4s)->pluck('id');
+            $wig4s = \App\Models\MasterWig::where(function($q) {
+                $q->where('judul', 'like', '%WIG 4%')
+                  ->orWhere('judul', 'like', '%WIG-4%')
+                  ->orWhere('judul', 'like', '%FREQUENCY RATE%')
+                  ->orWhere('judul', 'like', '%ZERO ACCIDENT%')
+                  ->orWhere('divisi', 'like', '%K3L%')
+                  ->orWhere('divisi', 'like', '%KESELAMATAN%');
+            })->pluck('id');
+            $lm4s = \App\Models\MasterLm::whereIn('wig_id', $wig4s)
+                ->activeInMonth($this->bulan)
+                ->pluck('id');
             
             if ($lm4s->isNotEmpty()) {
                 $ulpBreakdowns = \App\Models\BreakdownLm::whereIn('lm_id', $lm4s)
@@ -309,6 +287,7 @@ class BreakdownLmMassImport implements ToCollection, WithCalculatedFormulas
                         'satuan_id' => $data['satuan_id'],
                         'bulan' => $data['bulan'],
                         'tahun' => $data['tahun'],
+                        'is_approved' => true,
                     ]);
 
                     if ($uidUnit) {
@@ -348,6 +327,7 @@ class BreakdownLmMassImport implements ToCollection, WithCalculatedFormulas
                             'satuan_id' => $uidData['satuan_id'],
                             'bulan' => $uidData['bulan'],
                             'tahun' => $uidData['tahun'],
+                            'is_approved' => true,
                         ]);
                     }
                 }
@@ -358,6 +338,177 @@ class BreakdownLmMassImport implements ToCollection, WithCalculatedFormulas
             DB::rollBack();
             throw $e;
         }
+    }
+
+    private function findMatchingWig($noWig)
+    {
+        if ($noWig === null || trim((string)$noWig) === "") {
+            return null;
+        }
+
+        $cleanNoWig = trim((string)$noWig);
+
+        // 1. If numeric ID
+        if (is_numeric($cleanNoWig) && (int)$cleanNoWig > 0 && (int)$cleanNoWig < 1000) {
+            $wig = \App\Models\MasterWig::find($cleanNoWig);
+            if ($wig) return $wig;
+        }
+
+        // 2. Extract WIG number (e.g. "WIG 4", "WIG-4", "4")
+        $wigNum = null;
+        if (preg_match('/WIG\s*[-.]?\s*0*(\d+)/i', $cleanNoWig, $m)) {
+            $wigNum = (int)$m[1];
+        } elseif (is_numeric($cleanNoWig) && (int)$cleanNoWig <= 20) {
+            $wigNum = (int)$cleanNoWig;
+        }
+
+        if ($wigNum !== null) {
+            $wig = \App\Models\MasterWig::where('judul', 'like', "WIG " . $wigNum . "%")
+                ->orWhere('judul', 'like', "WIG-" . $wigNum . "%")
+                ->orWhere('judul', 'like', "WIG" . $wigNum . "%")
+                ->first();
+            if ($wig) return $wig;
+        }
+
+        // 3. Match by name LIKE
+        $wig = \App\Models\MasterWig::where('judul', 'like', $cleanNoWig . "%")
+            ->orWhere('judul', 'like', "%" . $cleanNoWig . "%")
+            ->first();
+        if ($wig) return $wig;
+
+        // 4. Match K3L keyword if present
+        if (stripos($cleanNoWig, 'k3l') !== false || stripos($cleanNoWig, 'keselamatan') !== false || stripos($cleanNoWig, 'frequency rate') !== false) {
+            $wig = \App\Models\MasterWig::where(function($q) {
+                $q->where('divisi', 'like', '%K3L%')
+                  ->orWhere('judul', 'like', '%FREQUENCY RATE%')
+                  ->orWhere('judul', 'like', '%ZERO ACCIDENT%')
+                  ->orWhere('judul', 'like', '%WIG 4%');
+            })->first();
+            if ($wig) return $wig;
+        }
+
+        return null;
+    }
+
+    private function findMatchingLm($judulLm, $wig = null)
+    {
+        if (!$judulLm || trim((string)$judulLm) === '') {
+            return null;
+        }
+
+        $cleanJudul = trim((string)$judulLm);
+        $bulan = (int)$this->bulan;
+
+        // 1. Extract LM number if present (e.g. "LM-3", "LM 3", "LM.3", "LM3", "LM 03")
+        $lmNum = null;
+        if (preg_match('/LM\s*[-.]?\s*0*(\d+)/i', $cleanJudul, $m)) {
+            $lmNum = (int)$m[1];
+        }
+
+        // Get candidate LMs: either from specific WIG or all LMs
+        $query = MasterLm::query();
+        if ($wig) {
+            $query->where('wig_id', $wig->id);
+        }
+        $candidates = $query->get();
+
+        if ($candidates->isEmpty() && $wig) {
+            // Fallback to all LMs if wig has no LMs
+            $candidates = MasterLm::all();
+        }
+
+        if ($candidates->isEmpty()) {
+            return null;
+        }
+
+        // Strategy A: Exact title match (case-insensitive)
+        $exactMatches = $candidates->filter(function($item) use ($cleanJudul) {
+            return strcasecmp(trim($item->judul_lm), $cleanJudul) === 0;
+        });
+        if ($exactMatches->isNotEmpty()) {
+            $activeExact = $exactMatches->first(function($item) use ($bulan) {
+                return $item->isActiveInMonth($bulan);
+            });
+            return $activeExact ?: $exactMatches->first();
+        }
+
+        // Strategy B: If LM number was detected (e.g. 3)
+        if ($lmNum !== null) {
+            $numberMatches = $candidates->filter(function($item) use ($lmNum) {
+                if (preg_match('/LM\s*[-.]?\s*0*(\d+)/i', $item->judul_lm, $cm)) {
+                    return (int)$cm[1] === $lmNum;
+                }
+                return false;
+            });
+
+            if ($numberMatches->isNotEmpty()) {
+                // Prioritize candidates active in target month
+                $activeNumbered = $numberMatches->filter(function($item) use ($bulan) {
+                    return $item->isActiveInMonth($bulan);
+                });
+
+                if ($activeNumbered->count() === 1) {
+                    return $activeNumbered->first();
+                }
+
+                if ($activeNumbered->count() > 1) {
+                    // Pick the active one with highest text similarity
+                    $best = null;
+                    $bestSim = -1;
+                    foreach ($activeNumbered as $cand) {
+                        similar_text(strtolower($cleanJudul), strtolower(trim($cand->judul_lm)), $sim);
+                        if ($sim > $bestSim) {
+                            $bestSim = $sim;
+                            $best = $cand;
+                        }
+                    }
+                    if ($best) return $best;
+                }
+
+                // If none active in this month, match by text similarity
+                $best = null;
+                $bestSim = -1;
+                foreach ($numberMatches as $cand) {
+                    similar_text(strtolower($cleanJudul), strtolower(trim($cand->judul_lm)), $sim);
+                    if ($sim > $bestSim) {
+                        $bestSim = $sim;
+                        $best = $cand;
+                    }
+                }
+                if ($best) return $best;
+            }
+        }
+
+        // Strategy C: Substring match
+        $subMatches = $candidates->filter(function($item) use ($cleanJudul) {
+            return stripos($item->judul_lm, $cleanJudul) !== false || stripos($cleanJudul, $item->judul_lm) !== false;
+        });
+        if ($subMatches->isNotEmpty()) {
+            $activeSub = $subMatches->first(function($item) use ($bulan) {
+                return $item->isActiveInMonth($bulan);
+            });
+            return $activeSub ?: $subMatches->first();
+        }
+
+        // Strategy D: Fuzzy similarity > 60%
+        $best = null;
+        $bestSim = 0;
+        foreach ($candidates as $cand) {
+            similar_text(strtolower($cleanJudul), strtolower(trim($cand->judul_lm)), $sim);
+            if ($cand->isActiveInMonth($bulan)) {
+                $sim += 10; // boost for active in target month
+            }
+            if ($sim > $bestSim) {
+                $bestSim = $sim;
+                $best = $cand;
+            }
+        }
+
+        if ($best && $bestSim >= 60) {
+            return $best;
+        }
+
+        return null;
     }
 }
 

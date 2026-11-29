@@ -14,6 +14,15 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class BreakdownLmTemplateK3LExport implements FromCollection, WithHeadings, ShouldAutoSize, WithStyles
 {
+    protected $bulan;
+    protected $tahun;
+
+    public function __construct($bulan = null, $tahun = null)
+    {
+        $this->bulan = $bulan ? (int)$bulan : (int)date('n');
+        $this->tahun = $tahun ? (int)$tahun : (int)date('Y');
+    }
+
     public function collection()
     {
         // Untuk Template K3L, kita bypass role checking dan ambil ULP dan UP2D
@@ -26,18 +35,46 @@ class BreakdownLmTemplateK3LExport implements FromCollection, WithHeadings, Shou
             $availableUnits = collect([(object)['name' => 'ULP CONTOH']]);
         }
 
-        // Ambil WIG yang relevan dengan K3L
-        $k3lWigs = MasterWig::where('divisi', 'LIKE', '%K3L%')->pluck('id');
+        // Ambil WIG yang relevan dengan K3L / WIG 4 secara dinamis
+        $k3lWigs = MasterWig::where(function($q) {
+            $q->where('divisi', 'LIKE', '%K3L%')
+              ->orWhere('divisi', 'LIKE', '%KESELAMATAN%')
+              ->orWhere('divisi', 'LIKE', '%K3%')
+              ->orWhere('judul', 'LIKE', '%WIG 4%')
+              ->orWhere('judul', 'LIKE', '%WIG-4%')
+              ->orWhere('judul', 'LIKE', '%FREQUENCY RATE%')
+              ->orWhere('judul', 'LIKE', '%ZERO ACCIDENT%')
+              ->orWhere('judul', 'LIKE', '%K3L%');
+        })->pluck('id');
         
+        $bulan = $this->bulan;
         $wigsQuery = MasterWig::where('is_approved', true)
             ->whereIn('id', $k3lWigs)
-            ->with(['masterLms' => function($q) {
+            ->with(['masterLms' => function($q) use ($bulan) {
                 $q->where('is_approved', true);
+                if ($bulan) {
+                    $q->activeInMonth($bulan);
+                } else {
+                    $q->where(function($sub) {
+                        $sub->where('is_active', true)
+                            ->orWhereNull('is_active');
+                    });
+                }
             }]);
 
         $wigs = $wigsQuery->get();
         if ($wigs->isEmpty()) {
-            $wigs = MasterWig::with('masterLms')->get();
+            $wigs = MasterWig::where(function($q) {
+                $q->where('divisi', 'LIKE', '%K3L%')
+                  ->orWhere('judul', 'LIKE', '%WIG 4%')
+                  ->orWhere('judul', 'LIKE', '%FREQUENCY RATE%');
+            })->with(['masterLms' => function($q) use ($bulan) {
+                $q->where('is_approved', true);
+                if ($bulan) $q->activeInMonth($bulan);
+            }])->get();
+            if ($wigs->isEmpty()) {
+                $wigs = MasterWig::with('masterLms')->get();
+            }
         }
 
         // Urutkan WIG secara berurutan (WIG 1, WIG 2, dst)
@@ -62,8 +99,8 @@ class BreakdownLmTemplateK3LExport implements FromCollection, WithHeadings, Shou
 
             // Urutkan LM secara berurutan (LM 1, LM 2, dst)
             $lms = $wig->masterLms->sort(function($a, $b) {
-                preg_match('/LM\s*-?\s*(\d+)/i', $a->judul_lm ?? '', $mA);
-                preg_match('/LM\s*-?\s*(\d+)/i', $b->judul_lm ?? '', $mB);
+                preg_match('/LM\s*[-.]?\s*(\d+)/i', $a->judul_lm ?? '', $mA);
+                preg_match('/LM\s*[-.]?\s*(\d+)/i', $b->judul_lm ?? '', $mB);
                 $numA = isset($mA[1]) ? (int)$mA[1] : 999;
                 $numB = isset($mB[1]) ? (int)$mB[1] : 999;
                 if ($numA === $numB) {
@@ -72,17 +109,10 @@ class BreakdownLmTemplateK3LExport implements FromCollection, WithHeadings, Shou
                 return $numA <=> $numB;
             })->values();
 
-            // Pengecualian khusus: Hapus LM 4 dan LM 5 dari WIG 1
-            if (preg_match('/WIG\s*-?\s*1\b/i', $wig->judul ?? '')) {
-                $lms = $lms->reject(function($lm) {
-                    return preg_match('/LM\s*-?\s*(4|5)\b/i', $lm->judul_lm ?? '');
-                })->values();
-            }
-
             foreach ($lms as $lm) {
                 $hasData = true;
 
-                // Tambahkan unit-unit breakdown utama (Hanya ULP untuk K3L)
+                // Tambahkan unit-unit breakdown utama (Hanya ULP dan UP2D untuk K3L)
                 foreach ($availableUnits as $unit) {
                     $rows->push([
                         $wig->judul ?? '1',
