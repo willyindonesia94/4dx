@@ -823,9 +823,19 @@ class CascadingController extends Controller
         }
     }
 
-    public function breakdownLmTemplate() { return \Maatwebsite\Excel\Facades\Excel::download(new \App\Exports\BreakdownLmTemplateExport, 'Template_Upload_Target_Unit.xlsx'); }
+    public function breakdownLmTemplate(\Illuminate\Http\Request $request) 
+    { 
+        $bulan = $request->input('bulan', date('n'));
+        $tahun = $request->input('tahun', date('Y'));
+        return \Maatwebsite\Excel\Facades\Excel::download(new \App\Exports\BreakdownLmTemplateExport($bulan, $tahun), 'Template_Upload_Target_Unit.xlsx'); 
+    }
     
-    public function breakdownLmTemplateK3L() { return \Maatwebsite\Excel\Facades\Excel::download(new \App\Exports\BreakdownLmTemplateK3LExport, 'Template_Upload_Target_K3L_Semua_ULP.xlsx'); }
+    public function breakdownLmTemplateK3L(\Illuminate\Http\Request $request) 
+    { 
+        $bulan = $request->input('bulan', date('n'));
+        $tahun = $request->input('tahun', date('Y'));
+        return \Maatwebsite\Excel\Facades\Excel::download(new \App\Exports\BreakdownLmTemplateK3LExport($bulan, $tahun), 'Template_Upload_Target_K3L_Semua_ULP.xlsx'); 
+    }
     
     public function importBreakdownLm(\Illuminate\Http\Request $request)
     {
@@ -838,9 +848,8 @@ class CascadingController extends Controller
             $request->file("file_excel")->storeAs('logs', 'uploaded_lm.xlsx', 'local');
             \Maatwebsite\Excel\Facades\Excel::import(new \App\Imports\BreakdownLmMassImport($request->bulan, $request->tahun), $request->file("file_excel"));
             
-            if (in_array(strtolower(auth()->user()->username), ['admin.k3l', 'msb.k3l'])) {
-                $this->accumulateK3LBreakdown($request->bulan, $request->tahun);
-            }
+            // Auto accumulate K3L breakdowns for all roles so targets are always reflected up to UP3 and UID
+            $this->accumulateK3LBreakdown($request->bulan, $request->tahun);
 
             return redirect()->back()->with("success", "Breakdown Target LM berhasil di-upload secara massal.");
         } catch (\Exception $e) {
@@ -850,9 +859,21 @@ class CascadingController extends Controller
 
     private function accumulateK3LBreakdown($bulan, $tahun)
     {
-        $lms = \App\Models\MasterLm::whereHas('wig', function($q) {
-            $q->where('divisi', 'LIKE', '%K3L%');
-        })->with('satuan')->get();
+        $k3lWigIds = \App\Models\MasterWig::where(function($q) {
+            $q->where('divisi', 'LIKE', '%K3L%')
+              ->orWhere('divisi', 'LIKE', '%KESELAMATAN%')
+              ->orWhere('divisi', 'LIKE', '%K3%')
+              ->orWhere('judul', 'LIKE', '%WIG 4%')
+              ->orWhere('judul', 'LIKE', '%WIG-4%')
+              ->orWhere('judul', 'LIKE', '%FREQUENCY RATE%')
+              ->orWhere('judul', 'LIKE', '%ZERO ACCIDENT%')
+              ->orWhere('judul', 'LIKE', '%K3L%');
+        })->pluck('id');
+
+        $lms = \App\Models\MasterLm::whereIn('wig_id', $k3lWigIds)
+            ->activeInMonth($bulan)
+            ->with('satuan')
+            ->get();
 
         $uidUnit = \App\Models\MasterUnit::where('type', 'UID')->first();
         $up3Units = \App\Models\MasterUnit::where('type', 'UP3')->with('children')->get();
