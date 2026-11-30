@@ -852,10 +852,27 @@ class SesiWigController extends Controller
             $isPolaritasNegatif = strtolower(trim($lm->polaritas ?? 'positif')) === 'negatif' || ($lm->polaritas === '3');
             $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif;
             $isNonSummable = $lm->isAverage();
-            $isDecimalLm = in_array((int)($lm->satuan_id ?? 0), [7, 8, 13]) 
+
+            $wigOfLm = $wigs->where('id', $lm->wig_id)->first() ?? ($lm->wig ?? null);
+            $wigJudul = strtolower($wigOfLm->judul ?? '');
+            $wigId = (int)($wigOfLm->id ?? $lm->wig_id ?? 0);
+            $wigDiv = is_array($wigOfLm->divisi ?? null) ? implode(' ', $wigOfLm->divisi) : (string)($wigOfLm->divisi ?? '');
+
+            $isWig1 = ($wigId === 1) || preg_match('/(wig\s*[-_]?\s*(1|i)\b|penjualan)/i', $wigJudul);
+            $isWig2 = ($wigId === 2) || preg_match('/(wig\s*[-_]?\s*(2|ii)\b|piutang)/i', $wigJudul);
+            $isWig4 = ($wigId === 4) || preg_match('/(wig\s*[-_]?\s*(4|iv)\b|keandalan|k3|keselamatan)/i', $wigJudul) || str_contains(strtolower($wigDiv), 'k3l');
+
+            preg_match('/LM-?\s*(\d+)/i', $lm->judul_lm ?? '', $m);
+            $lmNum = isset($m[1]) ? (int)$m[1] : 0;
+            $isSpecifiedDecimal = ($isWig1 && in_array($lmNum, [1, 2])) || ($isWig2 && $lmNum === 1) || ($isWig4 && $lmNum === 3);
+
+            $isDecimalLm = (method_exists($lm, 'isDecimal') ? $lm->isDecimal() : false)
+                || $isSpecifiedDecimal
+                || in_array((int)($lm->satuan_id ?? 0), [1, 7, 8, 13]) 
                 || str_contains(strtolower($lm->satuan->name ?? ''), 'mva') 
                 || str_contains(strtolower($lm->satuan->name ?? ''), 'kwh') 
                 || str_contains(strtolower($lm->satuan->name ?? ''), 'gwh')
+                || trim($lm->satuan->name ?? '') === '%'
                 || str_contains(strtolower($lm->judul_lm ?? ''), 'daya tersambung')
                 || str_contains(strtolower($lm->judul_lm ?? ''), 'smart p2tl')
                 || str_contains(strtolower($lm->judul_lm ?? ''), 'mva')
@@ -876,7 +893,10 @@ class SesiWigController extends Controller
                     $t = (float)($matrixTargets[$lm->id][$ulp->id][$sw->id] ?? 0);
                     $r = (float)($matrixRealisasi[$lm->id][$ulp->id][$sw->id] ?? 0);
                     
-                    if (!$isEligibleCarryOver) {
+                    if ($isPercent) {
+                        $targetPlusCarryOver = $t;
+                        $runningCarryOver = 0;
+                    } elseif ($isPolaritasNegatif) {
                         $targetPlusCarryOver = $t;
                         $runningCarryOver = 0;
                     } else {
@@ -944,7 +964,10 @@ class SesiWigController extends Controller
                         $t = (float)($matrixTargets[$lm->id][$up3->id][$sw->id] ?? 0);
                         $r = (float)($matrixRealisasi[$lm->id][$up3->id][$sw->id] ?? 0);
                         
-                        if (!$isEligibleCarryOver) {
+                        if ($isPercent) {
+                            $targetPlusCarryOver = $t;
+                            $runningCarryOver = 0;
+                        } elseif ($isPolaritasNegatif) {
                             $targetPlusCarryOver = $t;
                             $runningCarryOver = 0;
                         } else {
