@@ -91,7 +91,8 @@ class DashboardController extends Controller
         foreach ($lmsData as $lmData) {
             $isNon = in_array($lmData->satuan_id, $nonSummableLmSatuans);
             $wigOfLm = $lmData->wig;
-            $isWig4 = ($wigOfLm && (preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|accident|k3|keselamatan)/i', $wigOfLm->judul ?? '') || str_contains(strtolower($wigOfLm->divisi ?? ''), 'k3l')));
+            $wigDiv = is_array($wigOfLm->divisi ?? null) ? implode(' ', $wigOfLm->divisi) : (string)($wigOfLm->divisi ?? '');
+            $isWig4 = $wigOfLm && preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|accident|k3|keselamatan)/i', ($wigOfLm->judul ?? '') . ' ' . $wigDiv);
             $isLm1 = preg_match('/LM\s*[-.]?\s*1\b/i', $lmData->judul_lm ?? '') || str_contains(strtolower($lmData->judul_lm ?? ''), 'safety patrol');
             if ($isWig4 && $isLm1) {
                 $isNon = false;
@@ -760,7 +761,8 @@ class DashboardController extends Controller
         foreach ($lms as $lm) {
             $isNonSummable = in_array($lm->satuan_id, $nonSummableSatuans);
             $wigOfLm = $wigs->where('id', $lm->wig_id)->first();
-            $isWig4 = ($wigOfLm && (preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|accident|k3|keselamatan)/i', $wigOfLm->judul ?? '') || str_contains(strtolower($wigOfLm->divisi ?? ''), 'k3l')));
+            $wigDiv = is_array($wigOfLm->divisi ?? null) ? implode(' ', $wigOfLm->divisi) : (string)($wigOfLm->divisi ?? '');
+            $isWig4 = $wigOfLm && preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|accident|k3|keselamatan)/i', ($wigOfLm->judul ?? '') . ' ' . $wigDiv);
             $isLm1 = preg_match('/LM\s*[-.]?\s*1\b/i', $lm->judul_lm ?? '') || str_contains(strtolower($lm->judul_lm ?? ''), 'safety patrol');
             if ($isWig4 && $isLm1) {
                 $isNonSummable = false;
@@ -910,7 +912,8 @@ class DashboardController extends Controller
             $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif;
             $isNonSummable = in_array($lm->satuan_id, $nonSummableSatuans);
             $wigOfLm = $wigs->where('id', $lm->wig_id)->first();
-            $isWig4 = ($wigOfLm && (preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|accident|k3|keselamatan)/i', $wigOfLm->judul ?? '') || str_contains(strtolower($wigOfLm->divisi ?? ''), 'k3l')));
+            $wigDiv = is_array($wigOfLm->divisi ?? null) ? implode(' ', $wigOfLm->divisi) : (string)($wigOfLm->divisi ?? '');
+            $isWig4 = $wigOfLm && preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|accident|k3|keselamatan)/i', ($wigOfLm->judul ?? '') . ' ' . $wigDiv);
             $isLm1 = preg_match('/LM\s*[-.]?\s*1\b/i', $lm->judul_lm ?? '') || str_contains(strtolower($lm->judul_lm ?? ''), 'safety patrol');
             if ($isWig4 && $isLm1) {
                 $isNonSummable = false;
