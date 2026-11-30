@@ -134,7 +134,13 @@
                 $isPercent = (($lm->satuan_id ?? null) == 1) || (trim($lm->satuan->name ?? '') === '%');
                 $isPolaritasNegatif = strtolower(trim($lm->polaritas ?? 'positif')) === 'negatif' || ($lm->polaritas === '3');
                 $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif;
-                $isNonSummable = in_array($lm->satuan_id, [1, 2, 6, 14]);
+                $isNonSummable = in_array($lm->satuan_id, [1, 2, 14]);
+                $wigOfLm = $wig ?? ($lm->wig ?? null);
+                $isWig4 = $wigOfLm && (preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|accident|k3|keselamatan)/i', $wigOfLm->judul ?? '') || str_contains(strtolower($wigOfLm->divisi ?? ''), 'k3l'));
+                $isLm1 = preg_match('/LM\s*[-.]?\s*1\b/i', $lm->judul_lm ?? '') || str_contains(strtolower($lm->judul_lm ?? ''), 'safety patrol');
+                if ($isWig4 && $isLm1) {
+                    $isNonSummable = false;
+                }
 
                 $lmUnitData = [];
 
