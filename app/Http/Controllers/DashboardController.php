@@ -85,11 +85,18 @@ class DashboardController extends Controller
             ->whereMonth('tanggal_input', $bulan)
             ->whereYear('tanggal_input', $tahun);
         // Determine non-summable LMs (e.g. percentage, minutes) to average instead of sum
-        $nonSummableLmSatuans = [1, 2, 6, 14];
-        $lmsData = \App\Models\MasterLm::activeInMonth((int)$bulan)->select('id', 'satuan_id')->get();
+        $nonSummableLmSatuans = [1, 2, 14];
+        $lmsData = \App\Models\MasterLm::with('wig')->activeInMonth((int)$bulan)->get();
         $isNonSummable = [];
         foreach ($lmsData as $lmData) {
-            $isNonSummable[$lmData->id] = in_array($lmData->satuan_id, $nonSummableLmSatuans);
+            $isNon = in_array($lmData->satuan_id, $nonSummableLmSatuans);
+            $wigOfLm = $lmData->wig;
+            $isWig4 = ($wigOfLm && (preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|accident|k3|keselamatan)/i', $wigOfLm->judul ?? '') || str_contains(strtolower($wigOfLm->divisi ?? ''), 'k3l')));
+            $isLm1 = preg_match('/LM\s*[-.]?\s*1\b/i', $lmData->judul_lm ?? '') || str_contains(strtolower($lmData->judul_lm ?? ''), 'safety patrol');
+            if ($isWig4 && $isLm1) {
+                $isNon = false;
+            }
+            $isNonSummable[$lmData->id] = $isNon;
         }
 
         if ($scopedUnitIds !== null) {
@@ -659,7 +666,7 @@ class DashboardController extends Controller
         $sesi_wigs_month = collect();
 
         // Inject capaian, total_target, total_realisasi into each LM using scoped data
-        $nonSummableLmSatuans = [1, 2, 6, 14];
+        $nonSummableLmSatuans = [1, 2, 14];
         $calcLmCapaian = function($target, $realisasi, $polaritas) {
             $target = (float)$target;
             $realisasi = (float)$realisasi;
@@ -752,6 +759,12 @@ class DashboardController extends Controller
         $nonSummableSatuans = [1, 2, 14];
         foreach ($lms as $lm) {
             $isNonSummable = in_array($lm->satuan_id, $nonSummableSatuans);
+            $wigOfLm = $wigs->where('id', $lm->wig_id)->first();
+            $isWig4 = ($wigOfLm && (preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|accident|k3|keselamatan)/i', $wigOfLm->judul ?? '') || str_contains(strtolower($wigOfLm->divisi ?? ''), 'k3l')));
+            $isLm1 = preg_match('/LM\s*[-.]?\s*1\b/i', $lm->judul_lm ?? '') || str_contains(strtolower($lm->judul_lm ?? ''), 'safety patrol');
+            if ($isWig4 && $isLm1) {
+                $isNonSummable = false;
+            }
             foreach ($sesi_wigs_matrix as $sw) {
                 // Average daily ULP inputs if non-summable (like percentage %)
                 if ($isNonSummable) {
@@ -896,6 +909,12 @@ class DashboardController extends Controller
             $isPolaritasNegatif = strtolower(trim($lm->polaritas ?? 'positif')) === 'negatif' || ($lm->polaritas === '3');
             $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif;
             $isNonSummable = in_array($lm->satuan_id, $nonSummableSatuans);
+            $wigOfLm = $wigs->where('id', $lm->wig_id)->first();
+            $isWig4 = ($wigOfLm && (preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|accident|k3|keselamatan)/i', $wigOfLm->judul ?? '') || str_contains(strtolower($wigOfLm->divisi ?? ''), 'k3l')));
+            $isLm1 = preg_match('/LM\s*[-.]?\s*1\b/i', $lm->judul_lm ?? '') || str_contains(strtolower($lm->judul_lm ?? ''), 'safety patrol');
+            if ($isWig4 && $isLm1) {
+                $isNonSummable = false;
+            }
 
             // A. Target Bulanan & Carry Over Bulan Lalu untuk ULP
             $prevTargetUlp = [];
