@@ -162,10 +162,8 @@ class BreakdownLmTemplateExport implements FromCollection, WithHeadings, ShouldA
                 }
 
                 // 3. Tambahkan UP2D paling bawah HANYA untuk WIG 4 dan HANYA jika bukan level UP3
-                $isWig4 = preg_match('/WIG\s*-?\s*4\b/i', $wig->judul ?? '') 
-                    || str_contains(strtolower($wig->judul ?? ''), 'frequency rate') 
-                    || str_contains(strtolower($wig->judul ?? ''), 'zero accident') 
-                    || str_contains(strtolower($wig->divisi ?? ''), 'k3l');
+                $wigDiv = is_array($wig->divisi ?? null) ? implode(' ', $wig->divisi) : (string)($wig->divisi ?? '');
+                $isWig4 = preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|accident|k3|keselamatan)/i', ($wig->judul ?? '') . ' ' . $wigDiv);
                 if (($isSuperAdmin || $isUid) && $isWig4) {
                     $up2dUnit = \App\Models\MasterUnit::where('type', 'UP2D')->first();
                     if ($up2dUnit) {

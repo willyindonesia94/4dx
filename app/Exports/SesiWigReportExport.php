@@ -159,7 +159,8 @@ class SesiWigReportExport implements FromView, WithStyles
         foreach ($lms as $lm) {
             $isNonSummable = in_array($lm->satuan_id, $nonSummableSatuans);
             $wigOfLm = $wigs->where('id', $lm->wig_id)->first();
-            $isWig4 = ($wigOfLm && (preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|accident|k3|keselamatan)/i', $wigOfLm->judul ?? '') || str_contains(strtolower($wigOfLm->divisi ?? ''), 'k3l')));
+            $wigDiv = is_array($wigOfLm->divisi ?? null) ? implode(' ', $wigOfLm->divisi) : (string)($wigOfLm->divisi ?? '');
+            $isWig4 = $wigOfLm && preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|accident|k3|keselamatan)/i', ($wigOfLm->judul ?? '') . ' ' . $wigDiv);
             $isLm1 = preg_match('/LM\s*[-.]?\s*1\b/i', $lm->judul_lm ?? '') || str_contains(strtolower($lm->judul_lm ?? ''), 'safety patrol');
             if ($isWig4 && $isLm1) {
                 $isNonSummable = false;
@@ -314,7 +315,8 @@ class SesiWigReportExport implements FromView, WithStyles
             $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif;
             $isNonSummable = in_array($lm->satuan_id, $nonSummableSatuans);
             $wigOfLm = $wigs->where('id', $lm->wig_id)->first();
-            $isWig4 = ($wigOfLm && (preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|accident|k3|keselamatan)/i', $wigOfLm->judul ?? '') || str_contains(strtolower($wigOfLm->divisi ?? ''), 'k3l')));
+            $wigDiv = is_array($wigOfLm->divisi ?? null) ? implode(' ', $wigOfLm->divisi) : (string)($wigOfLm->divisi ?? '');
+            $isWig4 = $wigOfLm && preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|accident|k3|keselamatan)/i', ($wigOfLm->judul ?? '') . ' ' . $wigDiv);
             $isLm1 = preg_match('/LM\s*[-.]?\s*1\b/i', $lm->judul_lm ?? '') || str_contains(strtolower($lm->judul_lm ?? ''), 'safety patrol');
             if ($isWig4 && $isLm1) {
                 $isNonSummable = false;
