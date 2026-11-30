@@ -884,7 +884,7 @@ class CascadingController extends Controller
             ->get();
 
         foreach ($lms as $lm) {
-            $isNonSummable = in_array($lm->satuan_id, [1, 2, 14]);
+            $isNonSummable = $lm->isAverage();
 
             foreach ($periodes as $periode) {
                 $periodeStart = $periode->periode_start;

@@ -27,6 +27,36 @@ class MasterLm extends Model
         'bulan_nonaktif' => 'integer',
     ];
 
+    /**
+     * Cek apakah agregasi realisasi UP3 & UID untuk LM ini menggunakan Average (Rata-rata).
+     * Jika false, maka menggunakan SUM (Penjumlahan).
+     */
+    public function isAverage(): bool
+    {
+        if (!empty($this->tipe_agregasi)) {
+            return strtolower(trim($this->tipe_agregasi)) === 'average';
+        }
+
+        // Fallback default sebelum disetting
+        $wigOfLm = $this->relationLoaded('wig') ? $this->wig : $this->wig()->first();
+        $wigDiv = is_array($wigOfLm->divisi ?? null) ? implode(' ', $wigOfLm->divisi) : (string)($wigOfLm->divisi ?? '');
+        $isWig4 = $wigOfLm && preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|accident|k3|keselamatan)/i', ($wigOfLm->judul ?? '') . ' ' . $wigDiv);
+        $isLm1 = preg_match('/LM\s*[-.]?\s*1\b/i', $this->judul_lm ?? '') || str_contains(strtolower($this->judul_lm ?? ''), 'safety patrol');
+        if ($isWig4 && $isLm1) {
+            return false;
+        }
+
+        return in_array($this->satuan_id, [1, 2, 14]);
+    }
+
+    /**
+     * Cek apakah agregasi realisasi UP3 & UID untuk LM ini menggunakan SUM (Penjumlahan).
+     */
+    public function isSum(): bool
+    {
+        return !$this->isAverage();
+    }
+
     public function scopeActiveInMonth($query, $bulan)
     {
         $bulan = (int)$bulan;

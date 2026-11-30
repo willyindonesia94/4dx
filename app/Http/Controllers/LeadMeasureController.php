@@ -65,6 +65,7 @@ class LeadMeasureController extends Controller
             'periode_end' => 'nullable|date',
             'satuan_id' => 'required|exists:master_satuans,id',
             'polaritas' => 'required|in:positif,negatif',
+            'tipe_agregasi' => 'nullable|in:sum,average',
             'bulan_mulai' => 'nullable|integer|min:1|max:12',
             'is_active' => 'nullable',
             'bulan_nonaktif' => 'nullable|integer|min:1|max:12',
@@ -87,6 +88,7 @@ class LeadMeasureController extends Controller
 
         $data['is_approved'] = true; // Langsung aktif tanpa persetujuan
         $data['is_delete_pending'] = false;
+        $data['tipe_agregasi'] = $request->input('tipe_agregasi', 'sum') ?: 'sum';
         $data['angka_target'] = $data['angka_target'] ?? 0;
         $lm = MasterLm::create($data);
 
@@ -109,6 +111,7 @@ class LeadMeasureController extends Controller
             'periode_end' => 'nullable|date',
             'satuan_id' => 'required|exists:master_satuans,id',
             'polaritas' => 'required|in:positif,negatif',
+            'tipe_agregasi' => 'nullable|in:sum,average',
             'bulan_mulai' => 'nullable|integer|min:1|max:12',
             'is_active' => 'nullable',
             'bulan_nonaktif' => 'nullable|integer|min:1|max:12',
@@ -130,6 +133,7 @@ class LeadMeasureController extends Controller
         $data['bulan_nonaktif'] = !$isActive ? ($request->filled('bulan_nonaktif') ? (int)$request->bulan_nonaktif : ($masterLm->bulan_nonaktif ?? (int)date('n'))) : null;
 
         $data['angka_target'] = $data['angka_target'] ?? 0;
+        $data['tipe_agregasi'] = $request->input('tipe_agregasi', $masterLm->tipe_agregasi ?? 'sum') ?: ($masterLm->tipe_agregasi ?? 'sum');
         $data['is_approved'] = true; // Langsung aktif tanpa persetujuan
         
         $masterLm->update($data);
