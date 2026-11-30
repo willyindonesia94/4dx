@@ -57,6 +57,68 @@ class MasterLm extends Model
         return !$this->isAverage();
     }
 
+    /**
+     * Cek apakah LM ini menggunakan format dan perhitungan desimal (maksimal 2 angka di belakang koma).
+     * Ketentuan:
+     * - WIG 1 LM 1 & LM 2
+     * - WIG 2 LM 1
+     * - WIG 4 LM 3
+     * - Satuan MVA, kWh, GWh, % (satuan_id: 1, 7, 8, 13)
+     * - Judul atau satuan yang mengandung unsur decimal (mva, kwh, gwh, %, daya tersambung, smart p2tl)
+     */
+    public function isDecimal(): bool
+    {
+        $satuanId = (int)($this->satuan_id ?? 0);
+        $satuanName = strtolower(trim($this->satuan->name ?? ''));
+        $judul = strtolower(trim($this->judul_lm ?? ''));
+
+        // 1. Cek satuan
+        if (in_array($satuanId, [1, 7, 8, 13])
+            || $satuanName === '%'
+            || str_contains($satuanName, 'mva')
+            || str_contains($satuanName, 'kwh')
+            || str_contains($satuanName, 'gwh')
+            || str_contains($satuanName, 'persen')) {
+            return true;
+        }
+
+        // 2. Cek kata kunci pada judul
+        if (str_contains($judul, 'mva')
+            || str_contains($judul, 'kwh')
+            || str_contains($judul, 'gwh')
+            || str_contains($judul, 'daya tersambung')
+            || str_contains($judul, 'smart p2tl')
+            || str_contains($judul, '%')) {
+            return true;
+        }
+
+        // 3. Cek spesifik sesuai WIG dan nomor LM:
+        // WIG 1 LM1 & LM2, WIG 2 LM 1, WIG 4 LM3
+        $wigOfLm = $this->relationLoaded('wig') ? $this->wig : $this->wig()->first();
+        $wigJudul = strtolower($wigOfLm->judul ?? '');
+        $wigId = (int)($wigOfLm->id ?? $this->wig_id ?? 0);
+        $wigDiv = is_array($wigOfLm->divisi ?? null) ? implode(' ', $wigOfLm->divisi) : (string)($wigOfLm->divisi ?? '');
+
+        $isWig1 = ($wigId === 1) || preg_match('/(wig\s*[-_]?\s*(1|i)\b|penjualan)/i', $wigJudul);
+        $isWig2 = ($wigId === 2) || preg_match('/(wig\s*[-_]?\s*(2|ii)\b|piutang)/i', $wigJudul);
+        $isWig4 = ($wigId === 4) || preg_match('/(wig\s*[-_]?\s*(4|iv)\b|keandalan|k3|keselamatan)/i', $wigJudul) || str_contains(strtolower($wigDiv), 'k3l');
+
+        preg_match('/LM-?\s*(\d+)/i', $this->judul_lm ?? '', $m);
+        $lmNum = isset($m[1]) ? (int)$m[1] : 0;
+
+        if ($isWig1 && in_array($lmNum, [1, 2])) {
+            return true;
+        }
+        if ($isWig2 && $lmNum === 1) {
+            return true;
+        }
+        if ($isWig4 && $lmNum === 3) {
+            return true;
+        }
+
+        return false;
+    }
+
     public function scopeActiveInMonth($query, $bulan)
     {
         $bulan = (int)$bulan;

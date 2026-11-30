@@ -598,10 +598,26 @@ $formatLmValue = function($value, $satuan) {
                                 @foreach($wigLms as $lm)
                                     @php
                                         $lmUnitData = [];
-                                        $isDecimalLm = in_array((int)($lm->satuan_id ?? 0), [7, 8, 13]) 
+                                        $wigOfLm = $wig ?? ($lm->wig ?? null);
+                                        $wigJudul = strtolower($wigOfLm->judul ?? '');
+                                        $wigId = (int)($wigOfLm->id ?? $lm->wig_id ?? 0);
+                                        $wigDiv = is_array($wigOfLm->divisi ?? null) ? implode(' ', $wigOfLm->divisi) : (string)($wigOfLm->divisi ?? '');
+
+                                        $isWig1 = ($wigId === 1) || preg_match('/(wig\s*[-_]?\s*(1|i)\b|penjualan)/i', $wigJudul);
+                                        $isWig2 = ($wigId === 2) || preg_match('/(wig\s*[-_]?\s*(2|ii)\b|piutang)/i', $wigJudul);
+                                        $isWig4 = ($wigId === 4) || preg_match('/(wig\s*[-_]?\s*(4|iv)\b|keandalan|k3|keselamatan)/i', $wigJudul) || str_contains(strtolower($wigDiv), 'k3l');
+
+                                        preg_match('/LM-?\s*(\d+)/i', $lm->judul_lm ?? '', $m);
+                                        $lmNum = isset($m[1]) ? (int)$m[1] : 0;
+                                        $isSpecifiedDecimal = ($isWig1 && in_array($lmNum, [1, 2])) || ($isWig2 && $lmNum === 1) || ($isWig4 && $lmNum === 3);
+
+                                        $isDecimalLm = (method_exists($lm, 'isDecimal') ? $lm->isDecimal() : false)
+                                            || $isSpecifiedDecimal
+                                            || in_array((int)($lm->satuan_id ?? 0), [1, 7, 8, 13]) 
                                             || str_contains(strtolower($lm->satuan->name ?? ''), 'mva') 
                                             || str_contains(strtolower($lm->satuan->name ?? ''), 'kwh') 
                                             || str_contains(strtolower($lm->satuan->name ?? ''), 'gwh')
+                                            || trim($lm->satuan->name ?? '') === '%'
                                             || str_contains(strtolower($lm->judul_lm ?? ''), 'daya tersambung')
                                             || str_contains(strtolower($lm->judul_lm ?? ''), 'smart p2tl')
                                             || str_contains(strtolower($lm->judul_lm ?? ''), 'mva')
@@ -623,9 +639,14 @@ $formatLmValue = function($value, $satuan) {
                                                 $t = (float)($matrixTargets[$lm->id][$u->id][$sw->id] ?? 0);
                                                 $r = (float)($matrixRealisasi[$lm->id][$u->id][$sw->id] ?? 0);
 
-                                                if (!$isEligibleCarryOver) {
+                                                if ($isPercent) {
+                                                    $tPlusCO = $t;
+                                                    $co = round($tPlusCO - $r, 2);
+                                                    $runningCO = 0;
+                                                } elseif ($isPolaritasNegatif) {
                                                     $tPlusCO = $t;
                                                     $co = 0;
+                                                    $runningCO = 0;
                                                 } else {
                                                     if ($swIdx === 0) {
                                                         $tPlusCO = round($t + $ulpDefisitBulanLalu, 2);
@@ -639,9 +660,9 @@ $formatLmValue = function($value, $satuan) {
                                                         }
                                                     }
                                                     $co = round($tPlusCO - $r, 2);
+                                                    $runningCO = $co;
                                                 }
                                                 if ($t > 0) $prevT = $t;
-                                                $runningCO = $co;
                                                 $kumReal += $r;
 
                                                 $lmUnitData[$u->id][$sw->id] = [
@@ -701,9 +722,14 @@ $formatLmValue = function($value, $satuan) {
                                                     $t = (float)($matrixTargets[$lm->id][$up3->id][$sw->id] ?? 0);
                                                     $r = (float)($matrixRealisasi[$lm->id][$up3->id][$sw->id] ?? 0);
 
-                                                    if (!$isEligibleCarryOver) {
+                                                    if ($isPercent) {
+                                                        $tPlusCO = $t;
+                                                        $co = round($tPlusCO - $r, 2);
+                                                        $runningCO = 0;
+                                                    } elseif ($isPolaritasNegatif) {
                                                         $tPlusCO = $t;
                                                         $co = 0;
+                                                        $runningCO = 0;
                                                     } else {
                                                         if ($swIdx === 0) {
                                                             $tPlusCO = round($t + $up3DefisitBulanLalu, 2);
@@ -717,6 +743,7 @@ $formatLmValue = function($value, $satuan) {
                                                             }
                                                         }
                                                         $co = round($tPlusCO - $r, 2);
+                                                        $runningCO = $co;
                                                     }
                                                     if ($t > 0) $prevT = $t;
                                                     $runningCO = $co;
@@ -888,7 +915,7 @@ $formatLmValue = function($value, $satuan) {
                                                     <td class="px-2 py-2 border border-gray-300 text-center text-gray-400 bg-slate-50">-</td>
                                                     <td class="px-2 py-2 border border-gray-300 text-right font-black text-indigo-900 whitespace-nowrap">{{ $formatLmValue($uidRealisasi, $lm->satuan->name ?? '') }}</td>
                                                     <td class="px-2 py-2 border border-gray-300 text-right {{ $uidPencapaian !== null ? 'font-black ' . $uidBgColor : 'text-center text-gray-400 font-bold' }} whitespace-nowrap">{{ $uidPencapaian !== null ? $uidPencapaian . '%' : '-' }}</td>
-                                                    <td class="px-2 py-2 border border-gray-300 text-center bg-slate-50 font-semibold {{ $runningUidCarryOver < 0 ? 'text-green-600' : ($runningUidCarryOver > 0 ? 'text-purple-700' : 'text-gray-500') }} whitespace-nowrap">{{ $runningUidCarryOver != 0 ? $formatLmValue($runningUidCarryOver, $lm->satuan->name ?? '') : '0' }}</td>
+                                                    <td class="px-2 py-2 border border-gray-300 text-center bg-slate-50 font-semibold {{ $runningUidCarryOver < 0 ? 'text-green-600' : ($runningUidCarryOver > 0 ? 'text-purple-700' : 'text-gray-500') }} whitespace-nowrap">{{ $formatLmValue($runningUidCarryOver, $lm->satuan->name ?? '') }}</td>
                                                     <td class="px-2 py-2 border border-gray-300 text-center bg-slate-50">{!! $uidTrendIcon !!}</td>
                                                 @endforeach
                                                 @php
@@ -1040,7 +1067,7 @@ $formatLmValue = function($value, $satuan) {
                                                     <td class="px-2 py-2 border border-gray-300 text-right font-semibold whitespace-nowrap">{{ $formatLmValue($up3Realisasi, $lm->satuan->name ?? '') }}</td>
                                                     <td class="px-2 py-2 border border-gray-300 text-right {{ $up3Pencapaian !== null ? 'font-bold ' . $up3BgColor : 'text-center text-gray-400' }} whitespace-nowrap">{{ $up3Pencapaian !== null ? $up3Pencapaian . '%' : '-' }}</td>
                                                     <td class="px-2 py-2 border border-gray-300 text-center bg-slate-50 text-xs font-semibold {{ $runningUp3CarryOver < 0 ? 'text-green-600' : ($runningUp3CarryOver > 0 ? 'text-purple-700' : 'text-gray-700') }} whitespace-nowrap">
-                                                        {{ $runningUp3CarryOver != 0 ? $formatLmValue($runningUp3CarryOver, $lm->satuan->name ?? '') : '0' }}
+                                                        {{ $formatLmValue($runningUp3CarryOver, $lm->satuan->name ?? '') }}
                                                     </td>
                                                     <td class="px-2 py-2 border border-gray-300 text-center bg-slate-50">{!! $up3TrendIcon !!}</td>
                                                     @endforeach
@@ -1177,7 +1204,7 @@ $formatLmValue = function($value, $satuan) {
                                                                 {{ $pencapaian !== null ? $pencapaian . '%' : '-' }}
                                                             </td>
                                                             <td class="px-2 py-2 border border-gray-300 text-center bg-slate-50 text-xs font-semibold {{ $ulpCarryOver < 0 ? 'text-green-600' : ($ulpCarryOver > 0 ? 'text-purple-700' : 'text-gray-700') }} whitespace-nowrap">
-                                                                {{ $ulpCarryOver != 0 ? $formatLmValue($ulpCarryOver, $lm->satuan->name ?? '') : '0' }}
+                                                                {{ $formatLmValue($ulpCarryOver, $lm->satuan->name ?? '') }}
                                                             </td>
                                                             <td class="px-2 py-2 border border-gray-300 text-center bg-slate-50">{!! $trendIcon !!}</td>
                                                         @endforeach
@@ -1812,7 +1839,12 @@ $formatLmValue = function($value, $satuan) {
                     aksi_konkrits: [{aksi: '', target: '', deadline: '', detail_komitmen: ''}]
                 },
                 formatNumber(num) {
-                    return Number(num).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+                    if (num === null || num === undefined || isNaN(num)) return '-';
+                    let formatted = Number(num).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+                    if (this.params && this.params.satuan && this.params.satuan.trim() === '%') {
+                        return formatted + '%';
+                    }
+                    return formatted;
                 },
                 openModal(detail) {
                     this.params = detail;
