@@ -338,14 +338,7 @@ class SesiWigController extends Controller
 
         // Calculate LM Realization
         foreach ($lms as $lm) {
-            $isNonSummable = in_array($lm->satuan_id, $nonSummableSatuans);
-            $wigOfLm = $wigs->where('id', $lm->wig_id)->first();
-            $wigDiv = is_array($wigOfLm->divisi ?? null) ? implode(' ', $wigOfLm->divisi) : (string)($wigOfLm->divisi ?? '');
-            $isWig4 = $wigOfLm && preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|accident|k3|keselamatan)/i', ($wigOfLm->judul ?? '') . ' ' . $wigDiv);
-            $isLm1 = preg_match('/LM\s*[-.]?\s*1\b/i', $lm->judul_lm ?? '') || str_contains(strtolower($lm->judul_lm ?? ''), 'safety patrol');
-            if ($isWig4 && $isLm1) {
-                $isNonSummable = false;
-            }
+            $isNonSummable = $lm->isAverage();
             
             $realisasiQuery = \App\Models\Realisasi::where('lm_id', $lm->id)
                 ->where('tanggal_input', '>=', $targetStartDate . ' 00:00:00')
@@ -555,14 +548,7 @@ class SesiWigController extends Controller
 
         // --- Aggregation (Rollup) ULP -> UP3 -> UID ---
         foreach ($lms as $lm) {
-            $isNonSummable = in_array($lm->satuan_id, $nonSummableSatuans);
-            $wigOfLm = $wigs->where('id', $lm->wig_id)->first();
-            $wigDiv = is_array($wigOfLm->divisi ?? null) ? implode(' ', $wigOfLm->divisi) : (string)($wigOfLm->divisi ?? '');
-            $isWig4 = $wigOfLm && preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|accident|k3|keselamatan)/i', ($wigOfLm->judul ?? '') . ' ' . $wigDiv);
-            $isLm1 = preg_match('/LM\s*[-.]?\s*1\b/i', $lm->judul_lm ?? '') || str_contains(strtolower($lm->judul_lm ?? ''), 'safety patrol');
-            if ($isWig4 && $isLm1) {
-                $isNonSummable = false;
-            }
+            $isNonSummable = $lm->isAverage();
             foreach ($sesi_wigs_matrix as $sw) {
                 // Average daily ULP inputs if non-summable (like percentage %)
                 if ($isNonSummable) {
@@ -752,14 +738,7 @@ class SesiWigController extends Controller
             $isPercent = (($lm->satuan_id ?? null) == 1) || (trim($lm->satuan->name ?? '') === '%');
             $isPolaritasNegatif = strtolower(trim($lm->polaritas ?? 'positif')) === 'negatif' || ($lm->polaritas === '3');
             $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif;
-            $isNonSummable = in_array($lm->satuan_id, $nonSummableSatuans);
-            $wigOfLm = $wigs->where('id', $lm->wig_id)->first();
-            $wigDiv = is_array($wigOfLm->divisi ?? null) ? implode(' ', $wigOfLm->divisi) : (string)($wigOfLm->divisi ?? '');
-            $isWig4 = $wigOfLm && preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|accident|k3|keselamatan)/i', ($wigOfLm->judul ?? '') . ' ' . $wigDiv);
-            $isLm1 = preg_match('/LM\s*[-.]?\s*1\b/i', $lm->judul_lm ?? '') || str_contains(strtolower($lm->judul_lm ?? ''), 'safety patrol');
-            if ($isWig4 && $isLm1) {
-                $isNonSummable = false;
-            }
+            $isNonSummable = $lm->isAverage();
 
             // A. Target Bulanan Bulan Berjalan & Defisit Bulan Lalu untuk ULP
             $prevTargetUlp = [];
@@ -872,14 +851,7 @@ class SesiWigController extends Controller
             $isPercent = (($lm->satuan_id ?? null) == 1) || (trim($lm->satuan->name ?? '') === '%');
             $isPolaritasNegatif = strtolower(trim($lm->polaritas ?? 'positif')) === 'negatif' || ($lm->polaritas === '3');
             $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif;
-            $isNonSummable = in_array($lm->satuan_id, $nonSummableSatuans ?? [1, 2, 14]);
-            $wigOfLm = $wigs->where('id', $lm->wig_id)->first();
-            $wigDiv = is_array($wigOfLm->divisi ?? null) ? implode(' ', $wigOfLm->divisi) : (string)($wigOfLm->divisi ?? '');
-            $isWig4 = $wigOfLm && preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|accident|k3|keselamatan)/i', ($wigOfLm->judul ?? '') . ' ' . $wigDiv);
-            $isLm1 = preg_match('/LM\s*[-.]?\s*1\b/i', $lm->judul_lm ?? '') || str_contains(strtolower($lm->judul_lm ?? ''), 'safety patrol');
-            if ($isWig4 && $isLm1) {
-                $isNonSummable = false;
-            }
+            $isNonSummable = $lm->isAverage();
             $isDecimalLm = in_array((int)($lm->satuan_id ?? 0), [7, 8, 13]) 
                 || str_contains(strtolower($lm->satuan->name ?? ''), 'mva') 
                 || str_contains(strtolower($lm->satuan->name ?? ''), 'kwh') 

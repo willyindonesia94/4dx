@@ -20,7 +20,7 @@
                   showDeleteModal: false,
                   deleteItemId: null,
                   deleteItemTitle: '',
-                  editData: { id: '', wig_id: '', judul_lm: '', satuan_id: '', polaritas: 'positif', bulan_mulai: 1, is_active: 1, bulan_nonaktif: {{ date('n') }} },
+                  editData: { id: '', wig_id: '', judul_lm: '', satuan_id: '', polaritas: 'positif', tipe_agregasi: 'sum', bulan_mulai: 1, is_active: 1, bulan_nonaktif: {{ date('n') }} },
                   showToggleModal: false,
                   toggleLmId: null,
                   toggleLmTitle: '',
@@ -29,6 +29,7 @@
                   openEdit(lm) {
                     this.editData = { 
                         ...lm,
+                        tipe_agregasi: lm.tipe_agregasi || (([1, 2, 14].includes(parseInt(lm.satuan_id)) && !/safety\s*patrol/i.test(lm.judul_lm)) ? 'average' : 'sum'),
                         bulan_mulai: lm.bulan_mulai || 1,
                         is_active: lm.is_active !== undefined ? (lm.is_active ? 1 : 0) : 1,
                         bulan_nonaktif: lm.bulan_nonaktif || {{ date('n') }}
@@ -154,6 +155,7 @@
                                               <th class="px-6 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wider w-2/5">Judul LM</th>
                                               <th class="px-4 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">Satuan</th>
                                               <th class="px-3 py-3 text-center text-xs font-bold text-slate-500 uppercase tracking-wider">Polaritas</th>
+                                              <th class="px-3 py-3 text-center text-xs font-bold text-slate-500 uppercase tracking-wider">Agregasi UP3</th>
                                               <th class="px-3 py-3 text-center text-xs font-bold text-slate-500 uppercase tracking-wider">Mulai Muncul</th>
                                               <th class="px-4 py-3 text-center text-xs font-bold text-slate-500 uppercase tracking-wider">Status & Keaktifan</th>
                                             <th class="px-6 py-3 text-center text-xs font-bold text-slate-500 uppercase tracking-wider">Aksi</th>
@@ -180,6 +182,17 @@
                                                   <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium {{ ($lm->polaritas ?? 'positif') == 'positif' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800' }}">
                                                       {{ ucfirst($lm->polaritas ?? 'positif') }}
                                                   </span>
+                                              </td>
+                                              <td class="px-3 py-4 whitespace-nowrap text-center">
+                                                  @if($lm->isAverage())
+                                                      <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-purple-100 text-purple-800 border border-purple-200" title="Realisasi UP3 & UID dihitung rata-rata (AVERAGE) dari ULP">
+                                                          AVERAGE
+                                                      </span>
+                                                  @else
+                                                      <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-blue-100 text-blue-800 border border-blue-200" title="Realisasi UP3 & UID dihitung penjumlahan (SUM) dari ULP">
+                                                          SUM
+                                                      </span>
+                                                  @endif
                                               </td>
                                               <td class="px-3 py-4 whitespace-nowrap text-center text-xs">
                                                   <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
@@ -319,6 +332,14 @@
                                           </select>
                                       </div>
                                       <div>
+                                          <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">Agregasi Realisasi UP3</label>
+                                          <select name="tipe_agregasi" class="block w-full py-2.5 px-4 rounded-md border-slate-200 bg-slate-50/50 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all duration-200 shadow-sm text-sm text-slate-700" required>
+                                              <option value="sum" selected>SUM (Penjumlahan dari ULP)</option>
+                                              <option value="average">AVERAGE (Rata-rata dari ULP)</option>
+                                          </select>
+                                          <p class="text-[11px] text-slate-500 mt-1 leading-relaxed">Menentukan bagaimana realisasi UP3 dan UID dihitung dari ULP pada Sesi WIG, Dashboard, dan Laporan.</p>
+                                      </div>
+                                      <div>
                                           <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">Muncul Mulai Bulan</label>
                                           <select name="bulan_mulai" class="block w-full py-2.5 px-4 rounded-md border-slate-200 bg-slate-50/50 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all duration-200 shadow-sm text-sm text-slate-700" required>
                                               @foreach($namaBulan as $num => $nama)
@@ -391,6 +412,14 @@
                                               <option value="positif">Positif (Makin Besar Makin Baik)</option>
                                               <option value="negatif">Negatif (Makin Kecil Makin Baik)</option>
                                           </select>
+                                      </div>
+                                      <div>
+                                          <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">Agregasi Realisasi UP3</label>
+                                          <select name="tipe_agregasi" x-model="editData.tipe_agregasi" class="block w-full py-2.5 px-4 rounded-md border-slate-200 bg-slate-50/50 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all duration-200 shadow-sm text-sm text-slate-700" required>
+                                              <option value="sum">SUM (Penjumlahan dari ULP)</option>
+                                              <option value="average">AVERAGE (Rata-rata dari ULP)</option>
+                                          </select>
+                                          <p class="text-[11px] text-slate-500 mt-1 leading-relaxed">Menentukan bagaimana realisasi UP3 dan UID dihitung dari ULP pada Sesi WIG, Dashboard, dan Laporan.</p>
                                       </div>
                                       <div>
                                           <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">Muncul Mulai Bulan</label>
