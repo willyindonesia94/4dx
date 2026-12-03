@@ -939,14 +939,19 @@ class SesiWigController extends Controller
                 if ($ulpsOfThisUp3->isNotEmpty()) {
                     $targetPlusCarryOver = 0;
                     $realisasi = 0;
-                    $cnt = count($ulpsOfThisUp3);
+                    $cntTarget = 0;
+                    $cntReal = 0;
                     foreach ($ulpsOfThisUp3 as $u) {
-                        $targetPlusCarryOver += $ulpTargetPlusCOMaps[$u->id][$sid] ?? 0;
-                        $realisasi += $ulpRealMaps[$u->id][$sid] ?? 0;
+                        $tU = $ulpTargetPlusCOMaps[$u->id][$sid] ?? 0;
+                        $rU = $ulpRealMaps[$u->id][$sid] ?? 0;
+                        $targetPlusCarryOver += $tU;
+                        $realisasi += $rU;
+                        if ($tU > 0) $cntTarget++;
+                        if ($rU > 0) $cntReal++;
                     }
-                    if ($isNonSummable && $cnt > 0) {
-                        $targetPlusCarryOver = round($targetPlusCarryOver / $cnt, 2);
-                        $realisasi = round($realisasi / $cnt, 2);
+                    if ($isNonSummable) {
+                        $targetPlusCarryOver = $cntTarget > 0 ? round($targetPlusCarryOver / $cntTarget, 2) : 0;
+                        $realisasi = $cntReal > 0 ? round($realisasi / $cntReal, 2) : 0;
                     } else {
                         $targetPlusCarryOver = round($targetPlusCarryOver, 2);
                         $realisasi = round($realisasi, 2);

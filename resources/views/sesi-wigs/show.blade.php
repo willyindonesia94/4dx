@@ -685,7 +685,10 @@ $formatLmValue = function($value, $satuan) {
                                                     $tPlusCOSum = 0;
                                                     $coSum = 0;
                                                     $rSum = 0;
-                                                    $cnt = count($ulpsOfThisUp3);
+                                                    $cntTarget = 0;
+                                                    $cntTargetPlusCO = 0;
+                                                    $cntCo = 0;
+                                                    $cntReal = 0;
 
                                                     foreach ($ulpsOfThisUp3 as $u) {
                                                         $d = $lmUnitData[$u->id][$sw->id] ?? ['target' => 0, 'targetPlusCO' => 0, 'carryOver' => 0, 'realisasi' => 0];
@@ -693,13 +696,18 @@ $formatLmValue = function($value, $satuan) {
                                                         $tPlusCOSum += $d['targetPlusCO'];
                                                         $coSum += $d['carryOver'];
                                                         $rSum += $d['realisasi'];
+
+                                                        if ($d['target'] > 0) $cntTarget++;
+                                                        if ($d['targetPlusCO'] > 0) $cntTargetPlusCO++;
+                                                        if ($d['realisasi'] > 0) $cntReal++;
+                                                        if ($d['target'] > 0 || $d['targetPlusCO'] > 0 || $d['realisasi'] > 0) $cntCo++;
                                                     }
 
                                                     if ($isNonSummable) {
-                                                        $tSum = $cnt > 0 ? $tSum / $cnt : 0;
-                                                        $tPlusCOSum = $cnt > 0 ? $tPlusCOSum / $cnt : 0;
-                                                        $coSum = $cnt > 0 ? $coSum / $cnt : 0;
-                                                        $rSum = $cnt > 0 ? $rSum / $cnt : 0;
+                                                        $tSum = $cntTarget > 0 ? $tSum / $cntTarget : 0;
+                                                        $tPlusCOSum = $cntTargetPlusCO > 0 ? $tPlusCOSum / $cntTargetPlusCO : 0;
+                                                        $coSum = $cntCo > 0 ? $coSum / $cntCo : 0;
+                                                        $rSum = $cntReal > 0 ? $rSum / $cntReal : 0;
                                                     }
 
                                                     $kumUp3Real += $rSum;
