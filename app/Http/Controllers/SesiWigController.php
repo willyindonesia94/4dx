@@ -565,26 +565,32 @@ class SesiWigController extends Controller
                     if ($ulpsOfUp3->isNotEmpty()) {
                         $sumTarget = 0; $sumReal = 0; $sumKom = 0;
                         $countUlpTarget = 0; $countUlpReal = 0; $countUlpKom = 0;
+                        $hasAnyUlpKom = false;
                         
                         foreach ($ulpsOfUp3 as $ulp) {
                             $t = $matrixTargets[$lm->id][$ulp->id][$sw->id] ?? 0;
                             $r = $matrixRealisasi[$lm->id][$ulp->id][$sw->id] ?? 0;
                             $komData = $matrixKomitmen[$lm->id][$ulp->id][$sw->id] ?? null;
-                            $k = $komData ? (float)($komData['komitmen'] ?? 0) : 0;
+                            $k = ($komData && isset($komData['komitmen']) && $komData['komitmen'] !== null && $komData['komitmen'] !== '') ? (float)$komData['komitmen'] : null;
                             
                             if ($t > 0) { $sumTarget += $t; $countUlpTarget++; }
                             if ($r > 0) { $sumReal += $r; $countUlpReal++; }
-                            if ($k > 0) { $sumKom += $k; $countUlpKom++; }
+                            if ($k !== null) {
+                                $hasAnyUlpKom = true;
+                                $sumKom += $k;
+                                if ($k > 0) { $countUlpKom++; }
+                            }
                         }
                         
+                        $existingUp3HasForm = $matrixKomitmen[$lm->id][$up3->id][$sw->id]['has_form'] ?? false;
                         if ($isNonSummable) {
                             $matrixTargets[$lm->id][$up3->id][$sw->id] = $countUlpTarget > 0 ? ($sumTarget / $countUlpTarget) : $sumTarget;
                             $matrixRealisasi[$lm->id][$up3->id][$sw->id] = $countUlpReal > 0 ? ($sumReal / $countUlpReal) : $sumReal;
-                            if ($sumKom > 0) {
+                            if ($hasAnyUlpKom) {
                                 $matrixKomitmen[$lm->id][$up3->id][$sw->id] = [
-                                    'komitmen' => $countUlpKom > 0 ? ($sumKom / $countUlpKom) : $sumKom,
+                                    'komitmen' => $countUlpKom > 0 ? ($sumKom / $countUlpKom) : 0,
                                     'carry_over' => 0,
-                                    'has_form' => false
+                                    'has_form' => $existingUp3HasForm
                                 ];
                             }
                         } else {
@@ -594,14 +600,12 @@ class SesiWigController extends Controller
                             if (!isset($matrixRealisasi[$lm->id][$up3->id][$sw->id]) || $matrixRealisasi[$lm->id][$up3->id][$sw->id] == 0) {
                                 $matrixRealisasi[$lm->id][$up3->id][$sw->id] = $sumReal;
                             }
-                            if (!isset($matrixKomitmen[$lm->id][$up3->id][$sw->id]) || empty($matrixKomitmen[$lm->id][$up3->id][$sw->id]['komitmen'])) {
-                                if ($sumKom > 0) {
-                                    $matrixKomitmen[$lm->id][$up3->id][$sw->id] = [
-                                        'komitmen' => $sumKom,
-                                        'carry_over' => 0,
-                                        'has_form' => false
-                                    ];
-                                }
+                            if ($hasAnyUlpKom) {
+                                $matrixKomitmen[$lm->id][$up3->id][$sw->id] = [
+                                    'komitmen' => round($sumKom, 2),
+                                    'carry_over' => 0,
+                                    'has_form' => $existingUp3HasForm
+                                ];
                             }
                         }
                     }
@@ -610,6 +614,7 @@ class SesiWigController extends Controller
                 // Rollup UP3 to UID
                 $sumTargetUid = 0; $sumRealUid = 0; $sumKomUid = 0;
                 $countUp3Target = 0; $countUp3Real = 0; $countUp3Kom = 0;
+                $hasAnyUp3Kom = false;
                 $wigOfLm = $wigs->where('id', $lm->wig_id)->first();
                 $hasUp2dTargets = $up2dUnit && \App\Models\BreakdownLm::where('lm_id', $lm->id)->where('unit_id', $up2dUnit->id)->exists();
                 $isWig4 = $hasUp2dTargets
@@ -619,19 +624,23 @@ class SesiWigController extends Controller
                     $t = $matrixTargets[$lm->id][$up3->id][$sw->id] ?? 0;
                     $r = $matrixRealisasi[$lm->id][$up3->id][$sw->id] ?? 0;
                     $komData = $matrixKomitmen[$lm->id][$up3->id][$sw->id] ?? null;
-                    $k = $komData ? (float)($komData['komitmen'] ?? 0) : 0;
+                    $k = ($komData && isset($komData['komitmen']) && $komData['komitmen'] !== null && $komData['komitmen'] !== '') ? (float)$komData['komitmen'] : null;
                     
                     if ($t > 0) { $sumTargetUid += $t; $countUp3Target++; }
                     if ($r > 0) { $sumRealUid += $r; $countUp3Real++; }
-                    if ($k > 0) { $sumKomUid += $k; $countUp3Kom++; }
+                    if ($k !== null) {
+                        $hasAnyUp3Kom = true;
+                        $sumKomUid += $k;
+                        if ($k > 0) { $countUp3Kom++; }
+                    }
                 }
                 
                 if ($isNonSummable) {
                     $matrixTargets[$lm->id][1][$sw->id] = $countUp3Target > 0 ? ($sumTargetUid / $countUp3Target) : $sumTargetUid;
                     $matrixRealisasi[$lm->id][1][$sw->id] = $countUp3Real > 0 ? ($sumRealUid / $countUp3Real) : $sumRealUid;
-                    if ($sumKomUid > 0) {
+                    if ($hasAnyUp3Kom) {
                         $matrixKomitmen[$lm->id][1][$sw->id] = [
-                            'komitmen' => $countUp3Kom > 0 ? ($sumKomUid / $countUp3Kom) : $sumKomUid,
+                            'komitmen' => $countUp3Kom > 0 ? ($sumKomUid / $countUp3Kom) : 0,
                             'carry_over' => 0,
                             'has_form' => false
                         ];
@@ -643,14 +652,12 @@ class SesiWigController extends Controller
                     if (!isset($matrixRealisasi[$lm->id][1][$sw->id]) || $matrixRealisasi[$lm->id][1][$sw->id] == 0) {
                         $matrixRealisasi[$lm->id][1][$sw->id] = $sumRealUid;
                     }
-                    if (!isset($matrixKomitmen[$lm->id][1][$sw->id]) || empty($matrixKomitmen[$lm->id][1][$sw->id]['komitmen'])) {
-                        if ($sumKomUid > 0) {
-                            $matrixKomitmen[$lm->id][1][$sw->id] = [
-                                'komitmen' => $sumKomUid,
-                                'carry_over' => 0,
-                                'has_form' => false
-                            ];
-                        }
+                    if ($hasAnyUp3Kom) {
+                        $matrixKomitmen[$lm->id][1][$sw->id] = [
+                            'komitmen' => round($sumKomUid, 2),
+                            'carry_over' => 0,
+                            'has_form' => false
+                        ];
                     }
                 }
             }

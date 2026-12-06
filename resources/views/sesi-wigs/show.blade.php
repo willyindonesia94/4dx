@@ -992,7 +992,8 @@ $formatLmValue = function($value, $satuan) {
                                                             $up3Pencapaian = $calcCapaian($up3TargetPlusCarryOver, $up3Realisasi, $lm->polaritas ?? 'positif');
                                                             
                                                             $up3KomData = $matrixKomitmen[$lm->id][$up3->id][$sw->id] ?? null;
-                                                            $up3KomVal = $up3KomData !== null ? floatval($up3KomData['komitmen']) : 0;
+                                                            $hasKomVal = $up3KomData !== null && isset($up3KomData['komitmen']) && $up3KomData['komitmen'] !== '' && $up3KomData['komitmen'] !== null;
+                                                            $up3KomVal = $hasKomVal ? floatval($up3KomData['komitmen']) : null;
                                                             
                                                             $up3BgColor = '';
                                                             if ($up3Pencapaian !== null) {
@@ -1020,13 +1021,15 @@ $formatLmValue = function($value, $satuan) {
                                                             $komBg = 'bg-slate-50';
                                                             $komText = 'text-gray-700';
                                                             
-                                                            // Hitung target carry over minggu depan untuk perbandingan warna komitmen
-                                                            $nextSwObj = $sesi_wigs_month->where('minggu_ke', $sw->minggu_ke + 1)->first();
-                                                            $targetCarryOverMingguDepan = $nextSwObj ? ($lmUnitData[$up3->id][$nextSwObj->id]['targetPlusCO'] ?? 0) : $up3Target;
-                                                            
-                                                            if ($hasKom && $up3KomVal !== '' && $up3KomVal !== null) {
-                                                                if ((float)$up3KomVal < (float)$targetCarryOverMingguDepan) {
+                                                            if ($hasKomVal && $up3KomVal !== null) {
+                                                                $isKomBad = $isPolaritasNegatif
+                                                                    ? (round((float)$up3KomVal, 2) > round((float)$up3TargetPlusCarryOver, 2))
+                                                                    : (round((float)$up3KomVal, 2) < round((float)$up3TargetPlusCarryOver, 2));
+                                                                if ($isKomBad) {
                                                                     $komBg = 'bg-red-500';
+                                                                    $komText = 'text-white';
+                                                                } else {
+                                                                    $komBg = 'bg-green-500';
                                                                     $komText = 'text-white';
                                                                 }
                                                             }
@@ -1181,21 +1184,25 @@ $formatLmValue = function($value, $satuan) {
                                                             @php 
                                                                 $komData = $matrixKomitmen[$lm->id][$u->id][$sw->id] ?? null;
                                                                 $hasKom = $komData !== null;
-                                                                $komitmenVal = $hasKom ? $komData['komitmen'] : '';
+                                                                $hasKomVal = $hasKom && isset($komData['komitmen']) && $komData['komitmen'] !== '' && $komData['komitmen'] !== null;
+                                                                $komitmenVal = $hasKomVal ? $komData['komitmen'] : '';
                                                                 
                                                                 $komBg = 'bg-slate-50';
                                                                 $komText = 'text-gray-700';
                                                                 $komInputClass = 'border-gray-300 focus:ring-indigo-500 focus:border-indigo-500';
                                                                 
-                                                                // Calculate Target + Carry Over of NEXT week
-                                                                $nextSwObj = $sesi_wigs_month->where('minggu_ke', $sw->minggu_ke + 1)->first();
-                                                                $targetCarryOverMingguDepan = $nextSwObj ? ($lmUnitData[$u->id][$nextSwObj->id]['targetPlusCO'] ?? 0) : $target;
-                                                                
-                                                                if ($hasKom && $komitmenVal !== '' && $komitmenVal !== null) {
-                                                                    if ((float)$komitmenVal < (float)$targetCarryOverMingguDepan) {
+                                                                if ($hasKomVal && $komitmenVal !== '' && $komitmenVal !== null) {
+                                                                    $isKomBad = $isPolaritasNegatif
+                                                                        ? (round((float)$komitmenVal, 2) > round((float)$ulpTargetPlusCarryOver, 2))
+                                                                        : (round((float)$komitmenVal, 2) < round((float)$ulpTargetPlusCarryOver, 2));
+                                                                    if ($isKomBad) {
                                                                         $komBg = 'bg-red-500';
                                                                         $komText = 'text-white';
                                                                         $komInputClass = 'bg-red-50 text-red-900 border-red-300 focus:ring-red-500 focus:border-red-500';
+                                                                    } else {
+                                                                        $komBg = 'bg-green-500';
+                                                                        $komText = 'text-white';
+                                                                        $komInputClass = 'bg-green-50 text-green-900 border-green-300 focus:ring-green-500 focus:border-green-500';
                                                                     }
                                                                 }
                                                             @endphp
