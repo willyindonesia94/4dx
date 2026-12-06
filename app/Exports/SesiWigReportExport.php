@@ -305,7 +305,12 @@ class SesiWigReportExport implements FromView, WithStyles
         foreach ($lms as $lm) {
             $isPercent = (($lm->satuan_id ?? null) == 1) || (trim($lm->satuan->name ?? '') === '%');
             $isPolaritasNegatif = strtolower(trim($lm->polaritas ?? 'positif')) === 'negatif' || ($lm->polaritas === '3');
-            $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif;
+            $wigOfLmCo = $wigs->where('id', $lm->wig_id)->first() ?? ($lm->wig ?? null);
+            $wigJudulCo = strtolower($wigOfLmCo->judul ?? '');
+            $wigIdCo = (int)($wigOfLmCo->id ?? $lm->wig_id ?? 0);
+            $wigDivCo = is_array($wigOfLmCo->divisi ?? null) ? implode(' ', $wigOfLmCo->divisi) : (string)($wigOfLmCo->divisi ?? '');
+            $isWig4Co = ($wigIdCo === 4) || preg_match('/(wig\s*[-_]?\s*(4|iv)\b|keandalan|k3|keselamatan|frequency\s*rate|accident|inspekta|ccv|peningkatan\s*kepuasan\s*pelanggan)/i', $wigJudulCo) || str_contains(strtolower($wigDivCo), 'k3l');
+            $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif && !$isWig4Co;
             $isNonSummable = $lm->isAverage();
 
             // A. ULP
@@ -337,20 +342,22 @@ class SesiWigReportExport implements FromView, WithStyles
                 $rPrev = $isNonSummable ? ($prevRealMap[$lm->id][$ulp->id]['avg'] ?? 0) : ($prevRealMap[$lm->id][$ulp->id]['sum'] ?? 0);
                 $prevTargetUlp[$ulp->id] = $tPrev;
                 $prevRealUlp[$ulp->id] = $rPrev;
-                $matrixDefisitBulanLalu[$lm->id][$ulp->id] = $isEligibleCarryOver ? max(0, $tPrev - $rPrev) : 0;
+                $matrixDefisitBulanLalu[$lm->id][$ulp->id] = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][$ulp->id] ?? 0) > 0) ? max(0, round($tPrev - $rPrev, 2)) : 0;
             }
 
             // B. UP3
             foreach ($up3s as $up3) {
                 $ulpsOfUp3 = $allUlps->where('parent_id', $up3->id);
+                $sumTCur = 0; $cntTCur = 0;
+                $sumDefUlp = 0;
                 if ($ulpsOfUp3->isNotEmpty()) {
-                    $sumTCur = 0; $cntTCur = 0;
-                    $sumDefUlp = 0;
                     foreach ($ulpsOfUp3 as $u) {
                         $tCur = $matrixTargetBulanan[$lm->id][$u->id] ?? 0;
                         if ($tCur > 0) { $sumTCur += $tCur; $cntTCur++; }
                         $sumDefUlp += $matrixDefisitBulanLalu[$lm->id][$u->id] ?? 0;
                     }
+                }
+                if ($ulpsOfUp3->isNotEmpty() && $sumTCur > 0) {
                     $matrixTargetBulanan[$lm->id][$up3->id] = $isNonSummable ? ($cntTCur > 0 ? $sumTCur / $cntTCur : 0) : round($sumTCur, 2);
                     $matrixDefisitBulanLalu[$lm->id][$up3->id] = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][$up3->id] ?? 0) > 0) ? ($isNonSummable ? ($cntTCur > 0 ? $sumDefUlp / $cntTCur : 0) : round($sumDefUlp, 2)) : 0;
                 } else {
