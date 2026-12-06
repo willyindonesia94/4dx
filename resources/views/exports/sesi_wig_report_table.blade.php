@@ -149,7 +149,8 @@
                     || str_contains(strtolower($lm->judul_lm ?? ''), 'kwh');
                 $isPercent = (($lm->satuan_id ?? null) == 1) || (trim($lm->satuan->name ?? '') === '%');
                 $isPolaritasNegatif = strtolower(trim($lm->polaritas ?? 'positif')) === 'negatif' || ($lm->polaritas === '3');
-                $isWig4Lm = ((int)($wig->id ?? $lm->wig_id ?? 0) === 4) || preg_match('/(wig\s*[-_]?\s*(4|iv)\b|keandalan|k3|keselamatan|frequency\s*rate|accident|inspekta|ccv|peningkatan\s*kepuasan\s*pelanggan)/i', strtolower($wig->judul ?? ''));
+                $wigDivLm = is_array($wig->divisi ?? null) ? implode(' ', $wig->divisi) : (string)($wig->divisi ?? '');
+                $isWig4Lm = (bool) preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|zero\s*accident|accident|k3l?\b|keselamatan)/i', strtolower(($wig->judul ?? '') . ' ' . $wigDivLm));
                 $isWig4DirectTargetMode = !empty($wig4TargetEqualsCo) && $isWig4Lm;
                 $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif;
                 $isNonSummable = method_exists($lm, 'isAverage') ? $lm->isAverage() : (($lm->tipe_agregasi ?? '') === 'average');
@@ -219,7 +220,8 @@
                             }
                         }
                     }
-                    if ($ulpsOfThisUp3->isNotEmpty() && $hasUlpTargets) {
+                    $useUp3DirectExport = (!$isWig4Lm && !empty($up3HasDirectTargets[$lm->id][$up3->id]));
+                    if ($ulpsOfThisUp3->isNotEmpty() && $hasUlpTargets && !$useUp3DirectExport) {
                         $kumUp3Real = 0;
                         foreach ($sesiWigs as $swIdx => $sw) {
                             $tSum = 0;
