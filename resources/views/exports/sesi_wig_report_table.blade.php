@@ -152,6 +152,7 @@
                 $wigDivLm = is_array($wig->divisi ?? null) ? implode(' ', $wig->divisi) : (string)($wig->divisi ?? '');
                 $isWig4Lm = (bool) preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|zero\s*accident|accident|k3l?\b|keselamatan)/i', strtolower(($wig->judul ?? '') . ' ' . $wigDivLm));
                 $isWig4DirectTargetMode = !empty($wig4TargetEqualsCo) && $isWig4Lm;
+                $isRoundUpCarryOver = $isWig1 && ($lmNum === 3);
                 $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif;
                 $isNonSummable = method_exists($lm, 'isAverage') ? $lm->isAverage() : (($lm->tipe_agregasi ?? '') === 'average');
 
@@ -189,7 +190,8 @@
                                     $tPlusCO = max($t, round($t + $runningCO, 2));
                                 }
                             }
-                            $co = round($tPlusCO - $r, 2);
+                            $coRaw = round($tPlusCO - $r, 2);
+                            $co = $isRoundUpCarryOver ? (int)ceil($coRaw) : $coRaw;
                             $runningCO = $co;
                         }
                         if ($t > 0) $prevT = $t;
@@ -257,7 +259,7 @@
                             $lmUnitData[$up3->id][$sw->id] = [
                                 'target' => round($tSum, 2),
                                 'targetPlusCO' => round($tPlusCOSum, 2),
-                                'carryOver' => round($coSum, 2),
+                                'carryOver' => $isRoundUpCarryOver ? (int)ceil(round($coSum, 2)) : round($coSum, 2),
                                 'realisasi' => round($rSum, 2),
                                 'kumulatifReal' => round($kumUp3Real, 2),
                             ];
@@ -293,7 +295,8 @@
                                         $tPlusCO = max($t, round($t + $runningCO, 2));
                                     }
                                 }
-                                $co = round($tPlusCO - $r, 2);
+                                $coRaw = round($tPlusCO - $r, 2);
+                                $co = $isRoundUpCarryOver ? (int)ceil($coRaw) : $coRaw;
                                 $runningCO = $co;
                             }
                             if ($t > 0) $prevT = $t;
@@ -339,7 +342,7 @@
                     $lmUnitData[1][$sw->id] = [
                         'target' => round($tSum, 2),
                         'targetPlusCO' => round($tPlusCOSum, 2),
-                        'carryOver' => round($coSum, 2),
+                        'carryOver' => $isRoundUpCarryOver ? (int)ceil(round($coSum, 2)) : round($coSum, 2),
                         'realisasi' => round($rSum, 2),
                         'kumulatifReal' => round($kumUidReal, 2),
                     ];
