@@ -1066,6 +1066,7 @@ class DashboardController extends Controller
         }
 
         $matrixTargetPlusCO = [];
+        $wig4TargetEqualsCo = (bool) \Illuminate\Support\Facades\Cache::get('wig4_target_awal_equals_co', false);
         foreach ($lms as $lm) {
             $isPercent = (($lm->satuan_id ?? null) == 1) || (trim($lm->satuan->name ?? '') === '%');
             $isPolaritasNegatif = strtolower(trim($lm->polaritas ?? 'positif')) === 'negatif' || ($lm->polaritas === '3');
@@ -1093,7 +1094,7 @@ class DashboardController extends Controller
                 || str_contains(strtolower($lm->judul_lm ?? ''), 'mva')
                 || str_contains(strtolower($lm->judul_lm ?? ''), 'kwh');
 
-            $calcUnitSeries = function($unitId) use ($lm, $sesi_wigs_matrix, $matrixTargets, $matrixRealisasi, $matrixTargetBulanan, $matrixDefisitBulanLalu, $isPercent, $isPolaritasNegatif, $isDecimalLm, &$matrixTargetPlusCO) {
+            $calcUnitSeries = function($unitId) use ($lm, $sesi_wigs_matrix, $matrixTargets, $matrixRealisasi, $matrixTargetBulanan, $matrixDefisitBulanLalu, $isPercent, $isPolaritasNegatif, $isDecimalLm, $isWig4Lm, $wig4TargetEqualsCo, &$matrixTargetPlusCO) {
                 $runningCO = 0;
                 $kumReal = 0;
                 $prevT = 0;
@@ -1102,7 +1103,7 @@ class DashboardController extends Controller
                 foreach ($sesi_wigs_matrix->values() as $swIdx => $sw) {
                     $t = (float)($matrixTargets[$lm->id][$unitId][$sw->id] ?? 0);
                     $r = (float)($matrixRealisasi[$lm->id][$unitId][$sw->id] ?? 0);
-                    if ($isPercent || $isPolaritasNegatif) {
+                    if ($isPercent || $isPolaritasNegatif || ($wig4TargetEqualsCo && $isWig4Lm)) {
                         $tPlusCO = $t;
                         $runningCO = 0;
                     } else {

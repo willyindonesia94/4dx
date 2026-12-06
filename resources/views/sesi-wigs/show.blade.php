@@ -111,6 +111,39 @@ $formatLmValue = function($value, $satuan) {
                     </form>
                 </div>
             </div>
+
+            <!-- Switch Mode Perhitungan WIG 4 (Khusus Perencanaan UID) -->
+            @php $isWig4ModeOn = !empty($wig4TargetEqualsCo); @endphp
+            <div class="bg-white border {{ $isWig4ModeOn ? 'border-indigo-400 bg-indigo-50/30' : 'border-gray-200' }} rounded-xl p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-sm transition-colors">
+                <div class="flex items-start md:items-center gap-4">
+                    <div class="p-3 {{ $isWig4ModeOn ? 'bg-indigo-100 text-indigo-600' : 'bg-gray-100 text-gray-500' }} rounded-xl shadow-sm shrink-0">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+                    </div>
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-[11px] font-extrabold uppercase px-2.5 py-0.5 rounded-full {{ $isWig4ModeOn ? 'bg-indigo-100 text-indigo-700' : 'bg-gray-100 text-gray-600' }}">
+                                Role Perencanaan UID
+                            </span>
+                            <h3 class="font-bold text-base {{ $isWig4ModeOn ? 'text-indigo-900' : 'text-gray-900' }}">
+                                Mode Target WIG 4 (Semua LM): {{ $isWig4ModeOn ? 'TARGET AWAL = TARGET + CO' : 'STANDAR (EXISTING)' }}
+                            </h3>
+                        </div>
+                        <p class="text-xs sm:text-sm text-gray-600 mt-1">
+                            {{ $isWig4ModeOn
+                                ? 'AKTIF: Khusus seluruh LM di WIG 4, Target + CO setiap minggu sama dengan Target Awal (tanpa memperhitungkan target bulanan dan tanpa floor 10% target awal).'
+                                : 'NONAKTIF: WIG 4 menggunakan perhitungan standar (existing) dengan Carry Over mingguan dan floor 10% target awal saat target bulanan tercapai.' }}
+                        </p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 w-full md:w-auto shrink-0 justify-end">
+                    <form action="{{ route('sesi-wigs.toggle-wig4-target-mode') }}" method="POST" class="m-0 w-full sm:w-auto">
+                        @csrf
+                        <button type="submit" class="w-full sm:w-auto px-4 py-2.5 rounded-lg font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-2 {{ $isWig4ModeOn ? 'bg-gray-100 text-gray-700 hover:bg-gray-200 border border-gray-300' : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-indigo-200' }}">
+                            <span>{{ $isWig4ModeOn ? 'Kembalikan ke Standar' : 'Aktifkan Target Awal = Target + CO (WIG 4)' }}</span>
+                        </button>
+                    </form>
+                </div>
+            </div>
             @endif
 
             <!-- Session Info Banner -->
@@ -624,6 +657,8 @@ $formatLmValue = function($value, $satuan) {
                                             || str_contains(strtolower($lm->judul_lm ?? ''), 'kwh');
                                         $isPercent = (($lm->satuan_id ?? null) == 1) || (trim($lm->satuan->name ?? '') === '%');
                                         $isPolaritasNegatif = strtolower(trim($lm->polaritas ?? 'positif')) === 'negatif' || ($lm->polaritas === '3');
+                                        $isWig4Lm = ((int)($wig->id ?? $lm->wig_id ?? 0) === 4) || preg_match('/(wig\s*[-_]?\s*(4|iv)\b|keandalan|k3|keselamatan|frequency\s*rate|accident|inspekta|ccv|peningkatan\s*kepuasan\s*pelanggan)/i', strtolower($wig->judul ?? ''));
+                                        $isWig4DirectTargetMode = !empty($wig4TargetEqualsCo) && $isWig4Lm;
                                         $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif;
                                         $isNonSummable = method_exists($lm, 'isAverage') ? $lm->isAverage() : (($lm->tipe_agregasi ?? '') === 'average');
 
@@ -643,7 +678,7 @@ $formatLmValue = function($value, $satuan) {
                                                     $tPlusCO = $t;
                                                     $co = round($tPlusCO - $r, 2);
                                                     $runningCO = 0;
-                                                } elseif ($isPolaritasNegatif) {
+                                                } elseif ($isPolaritasNegatif || $isWig4DirectTargetMode) {
                                                     $tPlusCO = $t;
                                                     $co = 0;
                                                     $runningCO = 0;
@@ -745,7 +780,7 @@ $formatLmValue = function($value, $satuan) {
                                                         $tPlusCO = $t;
                                                         $co = round($tPlusCO - $r, 2);
                                                         $runningCO = 0;
-                                                    } elseif ($isPolaritasNegatif) {
+                                                    } elseif ($isPolaritasNegatif || $isWig4DirectTargetMode) {
                                                         $tPlusCO = $t;
                                                         $co = 0;
                                                         $runningCO = 0;
