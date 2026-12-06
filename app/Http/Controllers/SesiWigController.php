@@ -792,6 +792,12 @@ class SesiWigController extends Controller
             $isPolaritasNegatif = strtolower(trim($lm->polaritas ?? 'positif')) === 'negatif' || ($lm->polaritas === '3');
             $wigOfLmCo = $wigs->where('id', $lm->wig_id)->first() ?? ($lm->wig ?? null);
             $isWig4Co = $isWig4Fn($wigOfLmCo);
+            $wigJudulCo = strtolower($wigOfLmCo->judul ?? '');
+            $wigIdCo = (int)($wigOfLmCo->id ?? $lm->wig_id ?? 0);
+            $isWig1Co = ($wigIdCo === 1) || (bool)preg_match('/(wig\s*[-_]?\s*(1|i)\b|penjualan)/i', $wigJudulCo);
+            preg_match('/LM-?\s*(\d+)/i', $lm->judul_lm ?? '', $mCo);
+            $lmNumCo = isset($mCo[1]) ? (int)$mCo[1] : 0;
+            $isRoundUpCo = $isWig1Co && ($lmNumCo === 3);
             $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif && !$isWig4Co;
             $isNonSummable = $lm->isAverage();
 
@@ -826,7 +832,8 @@ class SesiWigController extends Controller
                 $rPrev = $isNonSummable ? ($prevRealMap[$lm->id][$ulp->id]['avg'] ?? 0) : ($prevRealMap[$lm->id][$ulp->id]['sum'] ?? 0);
                 $prevTargetUlp[$ulp->id] = $tPrev;
                 $prevRealUlp[$ulp->id] = $rPrev;
-                $matrixDefisitBulanLalu[$lm->id][$ulp->id] = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][$ulp->id] ?? 0) > 0) ? max(0, round($tPrev - $rPrev, 2)) : 0;
+                $defUlpVal = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][$ulp->id] ?? 0) > 0) ? max(0, round($tPrev - $rPrev, 2)) : 0;
+                $matrixDefisitBulanLalu[$lm->id][$ulp->id] = $isRoundUpCo ? (int)ceil($defUlpVal) : $defUlpVal;
             }
 
             // B. Target Bulanan Bulan Berjalan & Defisit Bulan Lalu untuk UP3
@@ -858,7 +865,8 @@ class SesiWigController extends Controller
 
                 if (!$useUp3Direct) {
                     $matrixTargetBulanan[$lm->id][$up3->id] = $isNonSummable ? ($cntTCur > 0 ? $sumTCur / $cntTCur : 0) : round($sumTCur, 2);
-                    $matrixDefisitBulanLalu[$lm->id][$up3->id] = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][$up3->id] ?? 0) > 0) ? ($isNonSummable ? ($cntTCur > 0 ? $sumDefUlp / $cntTCur : 0) : round($sumDefUlp, 2)) : 0;
+                    $defUp3Val = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][$up3->id] ?? 0) > 0) ? ($isNonSummable ? ($cntTCur > 0 ? $sumDefUlp / $cntTCur : 0) : round($sumDefUlp, 2)) : 0;
+                    $matrixDefisitBulanLalu[$lm->id][$up3->id] = $isRoundUpCo ? (int)ceil($defUp3Val) : $defUp3Val;
                 } else {
                     if ($hasDirectUp3CurMonthly) {
                         $matrixTargetBulanan[$lm->id][$up3->id] = $curMonthlyBdMap[$lm->id][$up3->id];
@@ -884,10 +892,11 @@ class SesiWigController extends Controller
                     $rPrevDirect = $isNonSummable ? ($prevRealMap[$lm->id][$up3->id]['avg'] ?? 0) : ($prevRealMap[$lm->id][$up3->id]['sum'] ?? 0);
                     $rPrev = $rPrevDirect > 0 ? $rPrevDirect : ($isNonSummable ? ($cntRPrevUlp > 0 ? $sumRPrevUlp / $cntRPrevUlp : 0) : $sumRPrevUlp);
                     if ($tPrev > 0) {
-                        $matrixDefisitBulanLalu[$lm->id][$up3->id] = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][$up3->id] ?? 0) > 0) ? max(0, round($tPrev - $rPrev, 2)) : 0;
+                        $defUp3Val = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][$up3->id] ?? 0) > 0) ? max(0, round($tPrev - $rPrev, 2)) : 0;
                     } else {
-                        $matrixDefisitBulanLalu[$lm->id][$up3->id] = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][$up3->id] ?? 0) > 0) ? ($isNonSummable ? ($cntTCur > 0 ? $sumDefUlp / $cntTCur : 0) : round($sumDefUlp, 2)) : 0;
+                        $defUp3Val = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][$up3->id] ?? 0) > 0) ? ($isNonSummable ? ($cntTCur > 0 ? $sumDefUlp / $cntTCur : 0) : round($sumDefUlp, 2)) : 0;
                     }
+                    $matrixDefisitBulanLalu[$lm->id][$up3->id] = $isRoundUpCo ? (int)ceil($defUp3Val) : $defUp3Val;
                 }
             }
 
@@ -915,7 +924,8 @@ class SesiWigController extends Controller
                 $sumDefUid += $def;
                 $cntDefUid++;
             }
-            $matrixDefisitBulanLalu[$lm->id][1] = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][1] ?? 0) > 0) ? ($isNonSummable ? ($cntDefUid > 0 ? $sumDefUid / $cntDefUid : 0) : $sumDefUid) : 0;
+            $defUidVal = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][1] ?? 0) > 0) ? ($isNonSummable ? ($cntDefUid > 0 ? $sumDefUid / $cntDefUid : 0) : round($sumDefUid, 2)) : 0;
+            $matrixDefisitBulanLalu[$lm->id][1] = $isRoundUpCo ? (int)ceil($defUidVal) : $defUidVal;
         }
 
         // Calculate MenangKalah dynamically from Matrix data for THIS SESSION ($sesi_wig->id)
@@ -944,6 +954,7 @@ class SesiWigController extends Controller
 
             preg_match('/LM-?\s*(\d+)/i', $lm->judul_lm ?? '', $m);
             $lmNum = isset($m[1]) ? (int)$m[1] : 0;
+            $isRoundUpCo = $isWig1 && ($lmNum === 3);
             $isSpecifiedDecimal = ($isWig1 && in_array($lmNum, [1, 2])) || ($isWig2 && $lmNum === 1) || ($isWig4 && $lmNum === 3);
 
             $isDecimalLm = (method_exists($lm, 'isDecimal') ? $lm->isDecimal() : false)
@@ -994,7 +1005,8 @@ class SesiWigController extends Controller
                                 $targetPlusCarryOver = max($t, round($t + $runningCarryOver, 2));
                             }
                         }
-                        $runningCarryOver = round($targetPlusCarryOver - $r, 2);
+                        $coVal = round($targetPlusCarryOver - $r, 2);
+                        $runningCarryOver = $isRoundUpCo ? (int)ceil($coVal) : $coVal;
                     }
                     if ($t > 0) $prevT = $t;
                     $kumulatifRealisasi += $r;
@@ -1083,7 +1095,8 @@ class SesiWigController extends Controller
                                     $targetPlusCarryOver = max($t, round($t + $runningCarryOver, 2));
                                 }
                             }
-                            $runningCarryOver = round($targetPlusCarryOver - $r, 2);
+                            $coVal = round($targetPlusCarryOver - $r, 2);
+                            $runningCarryOver = $isRoundUpCo ? (int)ceil($coVal) : $coVal;
                         }
                         if ($t > 0) $prevT = $t;
                         $kumulatifRealisasi += $r;
