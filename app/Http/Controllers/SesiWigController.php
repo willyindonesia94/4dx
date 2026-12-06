@@ -160,6 +160,18 @@ class SesiWigController extends Controller
             return round(($realisasi / $target) * 100, 2);
         };
 
+        $calcWigCapaian = function($target, $realisasi, $polaritas, $hasRealisasiRecord = false) use ($calcCapaian) {
+            $pol = strtolower(trim($polaritas ?? 'positif'));
+            $isNeg = ($pol === 'negatif' || $pol === '3');
+            if ($isNeg && round((float)$target, 2) <= 0) {
+                if (round((float)$realisasi, 2) <= 0) {
+                    return $hasRealisasiRecord ? 100.0 : 0.0;
+                }
+                return 0.0;
+            }
+            return $calcCapaian($target, $realisasi, $polaritas);
+        };
+
         $lmsQuery = MasterLm::with('wig', 'satuan')->activeInMonth((int)$sesi_wig->bulan);
         if (!$isSuperAdmin && $userMatrixGroup !== '' && strtoupper($userMatrixGroup) !== 'ALL') {
             $allowedDivisis = \App\Models\MasterBidang::getRelatedDivisions($userMatrixGroup);
@@ -254,11 +266,13 @@ class SesiWigController extends Controller
                 ->first();
                 
             $realisasiQuery = \App\Models\RealisasiWig::where('wig_id', $wig->id);
+            $hasCurRealRecord = (bool)$realisasiUidDirect;
             if ($realisasiUidDirect) {
                 $realisasi = $realisasiUidDirect->angka_realisasi;
             } else {
                 $realisasiQ = clone $realisasiQuery;
                 $realisasiQ->where('tahun', $endDate->year)->where('bulan', $targetBulan)->where('unit_id', '!=', 1);
+                $hasCurRealRecord = (clone $realisasiQ)->exists();
                 $realisasi = $isNonSummable ? ($realisasiQ->avg('angka_realisasi') ?? 0) : ($realisasiQ->sum('angka_realisasi') ?? 0);
             }
 
@@ -269,11 +283,13 @@ class SesiWigController extends Controller
                 ->where('unit_id', 1)
                 ->first();
                 
+            $hasPrevRealRecord = (bool)$realisasiUidDirectPrev;
             if ($realisasiUidDirectPrev) {
                 $prevRealisasi = $realisasiUidDirectPrev->angka_realisasi;
             } else {
                 $realisasiQPrev = clone $realisasiQuery;
                 $realisasiQPrev->where('tahun', $prevTahun)->where('bulan', $prevBulan)->where('unit_id', '!=', 1);
+                $hasPrevRealRecord = (clone $realisasiQPrev)->exists();
                 $prevRealisasi = $isNonSummable ? ($realisasiQPrev->avg('angka_realisasi') ?? 0) : ($realisasiQPrev->sum('angka_realisasi') ?? 0);
             }
             
@@ -282,8 +298,8 @@ class SesiWigController extends Controller
             $wig->total_target_prev = $prevTarget;
             $wig->total_realisasi_prev = $prevRealisasi;
             
-            $wig->capaian = round($calcCapaian($target, $realisasi, $wig->polaritas), 2);
-            $wig->capaian_prev = round($calcCapaian($prevTarget, $prevRealisasi, $wig->polaritas), 2);
+            $wig->capaian = round($calcWigCapaian($target, $realisasi, $wig->polaritas, $hasCurRealRecord) ?? 0, 2);
+            $wig->capaian_prev = round($calcWigCapaian($prevTarget, $prevRealisasi, $wig->polaritas, $hasPrevRealRecord) ?? 0, 2);
             
             // --- CALC TREND CAPAIAN WIG PER BULAN ---
             $trend = [];
@@ -298,15 +314,17 @@ class SesiWigController extends Controller
                     ->where('unit_id', 1)
                     ->first();
                     
+                $hasMReal = (bool)$rMDirect;
                 if ($rMDirect) {
                     $rM = $rMDirect->angka_realisasi;
                 } else {
                     $rMQ = clone $realisasiQuery;
                     $rMQ->where('tahun', $endDate->year)->where('bulan', $m)->where('unit_id', '!=', 1);
+                    $hasMReal = (clone $rMQ)->exists();
                     $rM = $isNonSummable ? ($rMQ->avg('angka_realisasi') ?? 0) : ($rMQ->sum('angka_realisasi') ?? 0);
                 }
                 
-                $trend[$m] = round($calcCapaian($tM, $rM, $wig->polaritas), 2);
+                $trend[$m] = round($calcWigCapaian($tM, $rM, $wig->polaritas, $hasMReal) ?? 0, 2);
             }
             $wig->trend_capaian = $trend;
             
@@ -316,22 +334,26 @@ class SesiWigController extends Controller
                 // Current Month
                 $curT = \Illuminate\Support\Facades\DB::table('breakdown_wigs')
                             ->where('wig_id', $wig->id)->where('tahun', $endDate->year)->where('unit_id', $up3->id)->sum($colBln);
-                $curR = \App\Models\RealisasiWig::where('wig_id', $wig->id)
-                            ->where('tahun', $endDate->year)->where('bulan', $targetBulan)->where('unit_id', $up3->id)->sum('angka_realisasi') ?? 0;
+                $curRQuery = \App\Models\RealisasiWig::where('wig_id', $wig->id)
+                            ->where('tahun', $endDate->year)->where('bulan', $targetBulan)->where('unit_id', $up3->id);
+                $curHasReal = (clone $curRQuery)->exists();
+                $curR = $curRQuery->sum('angka_realisasi') ?? 0;
                 
-                $curPct = $calcCapaian($curT, $curR, $wig->polaritas);
+                $curPct = $calcWigCapaian($curT, $curR, $wig->polaritas, $curHasReal);
                 
                 // Previous Month
                 $prevT = \Illuminate\Support\Facades\DB::table('breakdown_wigs')
                             ->where('wig_id', $wig->id)->where('tahun', $prevTahun)->where('unit_id', $up3->id)->sum($colPrevBln);
-                $prevR = \App\Models\RealisasiWig::where('wig_id', $wig->id)
-                            ->where('tahun', $prevTahun)->where('bulan', $prevBulan)->where('unit_id', $up3->id)->sum('angka_realisasi') ?? 0;
+                $prevRQuery = \App\Models\RealisasiWig::where('wig_id', $wig->id)
+                            ->where('tahun', $prevTahun)->where('bulan', $prevBulan)->where('unit_id', $up3->id);
+                $prevHasReal = (clone $prevRQuery)->exists();
+                $prevR = $prevRQuery->sum('angka_realisasi') ?? 0;
                 
-                $prevPct = $calcCapaian($prevT, $prevR, $wig->polaritas);
+                $prevPct = $calcWigCapaian($prevT, $prevR, $wig->polaritas, $prevHasReal);
                 
                 $wigUnitData[$wig->id][$up3->id] = [
-                    'cur' => ['t' => $curT, 'r' => $curR, 'pct' => round($curPct, 2)],
-                    'prev' => ['t' => $prevT, 'r' => $prevR, 'pct' => round($prevPct, 2)]
+                    'cur' => ['t' => $curT, 'r' => $curR, 'pct' => round($curPct ?? 0, 2)],
+                    'prev' => ['t' => $prevT, 'r' => $prevR, 'pct' => round($prevPct ?? 0, 2)]
                 ];
             }
         }
@@ -546,9 +568,31 @@ class SesiWigController extends Controller
 
         $sesi_wigs_month = $sesi_wigs_matrix;
 
+        $isWig4Fn = function($wigObj) {
+            if (!$wigObj) return false;
+            $judul = strtolower($wigObj->judul ?? '');
+            $div = is_array($wigObj->divisi ?? null) ? implode(' ', $wigObj->divisi) : (string)($wigObj->divisi ?? '');
+            return (bool) preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|zero\s*accident|accident|k3l?\b|keselamatan)/i', $judul . ' ' . $div);
+        };
+
+        // Catat UP3 mana saja yang memiliki target langsung di Cascading LM UP3 sebelum rollup ULP
+        $up3HasDirectTargets = [];
+        foreach ($lms as $lm) {
+            foreach ($up3s as $up3) {
+                foreach ($sesi_wigs_matrix as $sw) {
+                    if (($matrixTargets[$lm->id][$up3->id][$sw->id] ?? 0) > 0) {
+                        $up3HasDirectTargets[$lm->id][$up3->id] = true;
+                        break;
+                    }
+                }
+            }
+        }
+
         // --- Aggregation (Rollup) ULP -> UP3 -> UID ---
         foreach ($lms as $lm) {
             $isNonSummable = $lm->isAverage();
+            $wigOfLmRollup = $wigs->where('id', $lm->wig_id)->first() ?? ($lm->wig ?? null);
+            $isWig4Rollup = $isWig4Fn($wigOfLmRollup);
             foreach ($sesi_wigs_matrix as $sw) {
                 // Average daily ULP inputs if non-summable (like percentage %)
                 if ($isNonSummable) {
@@ -584,7 +628,9 @@ class SesiWigController extends Controller
                         
                         $existingUp3HasForm = $matrixKomitmen[$lm->id][$up3->id][$sw->id]['has_form'] ?? false;
                         if ($isNonSummable) {
-                            $matrixTargets[$lm->id][$up3->id][$sw->id] = $countUlpTarget > 0 ? ($sumTarget / $countUlpTarget) : $sumTarget;
+                            if ($isWig4Rollup || !isset($matrixTargets[$lm->id][$up3->id][$sw->id]) || $matrixTargets[$lm->id][$up3->id][$sw->id] == 0) {
+                                $matrixTargets[$lm->id][$up3->id][$sw->id] = $countUlpTarget > 0 ? ($sumTarget / $countUlpTarget) : $sumTarget;
+                            }
                             $matrixRealisasi[$lm->id][$up3->id][$sw->id] = $countUlpReal > 0 ? ($sumReal / $countUlpReal) : $sumReal;
                             if ($hasAnyUlpKom) {
                                 $matrixKomitmen[$lm->id][$up3->id][$sw->id] = [
@@ -745,10 +791,7 @@ class SesiWigController extends Controller
             $isPercent = (($lm->satuan_id ?? null) == 1) || (trim($lm->satuan->name ?? '') === '%');
             $isPolaritasNegatif = strtolower(trim($lm->polaritas ?? 'positif')) === 'negatif' || ($lm->polaritas === '3');
             $wigOfLmCo = $wigs->where('id', $lm->wig_id)->first() ?? ($lm->wig ?? null);
-            $wigJudulCo = strtolower($wigOfLmCo->judul ?? '');
-            $wigIdCo = (int)($wigOfLmCo->id ?? $lm->wig_id ?? 0);
-            $wigDivCo = is_array($wigOfLmCo->divisi ?? null) ? implode(' ', $wigOfLmCo->divisi) : (string)($wigOfLmCo->divisi ?? '');
-            $isWig4Co = ($wigIdCo === 4) || preg_match('/(wig\s*[-_]?\s*(4|iv)\b|keandalan|k3|keselamatan|frequency\s*rate|accident|inspekta|ccv|peningkatan\s*kepuasan\s*pelanggan)/i', $wigJudulCo) || str_contains(strtolower($wigDivCo), 'k3l');
+            $isWig4Co = $isWig4Fn($wigOfLmCo);
             $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif && !$isWig4Co;
             $isNonSummable = $lm->isAverage();
 
@@ -791,18 +834,33 @@ class SesiWigController extends Controller
                 $ulpsOfUp3 = $allUlps->where('parent_id', $up3->id);
                 $sumTCur = 0; $cntTCur = 0;
                 $sumDefUlp = 0;
+                $sumRPrevUlp = 0; $cntRPrevUlp = 0;
                 if ($ulpsOfUp3->isNotEmpty()) {
                     foreach ($ulpsOfUp3 as $u) {
                         $tCur = $matrixTargetBulanan[$lm->id][$u->id] ?? 0;
                         if ($tCur > 0) { $sumTCur += $tCur; $cntTCur++; }
                         $sumDefUlp += $matrixDefisitBulanLalu[$lm->id][$u->id] ?? 0;
+                        $rPU = $prevRealUlp[$u->id] ?? 0;
+                        if ($rPU > 0) { $sumRPrevUlp += $rPU; $cntRPrevUlp++; }
                     }
                 }
-                if ($ulpsOfUp3->isNotEmpty() && $sumTCur > 0) {
+
+                $hasDirectUp3CurMonthly = isset($curMonthlyBdMap[$lm->id][$up3->id]) && $curMonthlyBdMap[$lm->id][$up3->id] > 0;
+                $hasDirectUp3CurWeekly = !empty($up3HasDirectTargets[$lm->id][$up3->id]);
+                if ($hasDirectUp3CurMonthly) {
+                    $up3HasDirectTargets[$lm->id][$up3->id] = true;
+                }
+
+                // WIG 1, 2, 3: prioritaskan Cascading LM UP3 jika tersedia; WIG 4: gunakan rollup ULP jika tersedia
+                $useUp3Direct = (!$isWig4Co && ($hasDirectUp3CurMonthly || $hasDirectUp3CurWeekly))
+                    || ($ulpsOfUp3->isEmpty())
+                    || ($sumTCur <= 0);
+
+                if (!$useUp3Direct) {
                     $matrixTargetBulanan[$lm->id][$up3->id] = $isNonSummable ? ($cntTCur > 0 ? $sumTCur / $cntTCur : 0) : round($sumTCur, 2);
                     $matrixDefisitBulanLalu[$lm->id][$up3->id] = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][$up3->id] ?? 0) > 0) ? ($isNonSummable ? ($cntTCur > 0 ? $sumDefUlp / $cntTCur : 0) : round($sumDefUlp, 2)) : 0;
                 } else {
-                    if (isset($curMonthlyBdMap[$lm->id][$up3->id]) && $curMonthlyBdMap[$lm->id][$up3->id] > 0) {
+                    if ($hasDirectUp3CurMonthly) {
                         $matrixTargetBulanan[$lm->id][$up3->id] = $curMonthlyBdMap[$lm->id][$up3->id];
                     } else {
                         $sumT = 0; $cntT = 0;
@@ -823,8 +881,13 @@ class SesiWigController extends Controller
                                 : array_sum($up3PrevBd['weekly']);
                         }
                     }
-                    $rPrev = $isNonSummable ? ($prevRealMap[$lm->id][$up3->id]['avg'] ?? 0) : ($prevRealMap[$lm->id][$up3->id]['sum'] ?? 0);
-                    $matrixDefisitBulanLalu[$lm->id][$up3->id] = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][$up3->id] ?? 0) > 0) ? max(0, round($tPrev - $rPrev, 2)) : 0;
+                    $rPrevDirect = $isNonSummable ? ($prevRealMap[$lm->id][$up3->id]['avg'] ?? 0) : ($prevRealMap[$lm->id][$up3->id]['sum'] ?? 0);
+                    $rPrev = $rPrevDirect > 0 ? $rPrevDirect : ($isNonSummable ? ($cntRPrevUlp > 0 ? $sumRPrevUlp / $cntRPrevUlp : 0) : $sumRPrevUlp);
+                    if ($tPrev > 0) {
+                        $matrixDefisitBulanLalu[$lm->id][$up3->id] = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][$up3->id] ?? 0) > 0) ? max(0, round($tPrev - $rPrev, 2)) : 0;
+                    } else {
+                        $matrixDefisitBulanLalu[$lm->id][$up3->id] = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][$up3->id] ?? 0) > 0) ? ($isNonSummable ? ($cntTCur > 0 ? $sumDefUlp / $cntTCur : 0) : round($sumDefUlp, 2)) : 0;
+                    }
                 }
             }
 
@@ -866,10 +929,7 @@ class SesiWigController extends Controller
             $isPercent = (($lm->satuan_id ?? null) == 1) || (trim($lm->satuan->name ?? '') === '%');
             $isPolaritasNegatif = strtolower(trim($lm->polaritas ?? 'positif')) === 'negatif' || ($lm->polaritas === '3');
             $wigOfLmCo = $wigs->where('id', $lm->wig_id)->first() ?? ($lm->wig ?? null);
-            $wigJudulCo = strtolower($wigOfLmCo->judul ?? '');
-            $wigIdCo = (int)($wigOfLmCo->id ?? $lm->wig_id ?? 0);
-            $wigDivCo = is_array($wigOfLmCo->divisi ?? null) ? implode(' ', $wigOfLmCo->divisi) : (string)($wigOfLmCo->divisi ?? '');
-            $isWig4Co = ($wigIdCo === 4) || preg_match('/(wig\s*[-_]?\s*(4|iv)\b|keandalan|k3|keselamatan|frequency\s*rate|accident|inspekta|ccv|peningkatan\s*kepuasan\s*pelanggan)/i', $wigJudulCo) || str_contains(strtolower($wigDivCo), 'k3l');
+            $isWig4Co = $isWig4Fn($wigOfLmCo);
             $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif && !$isWig4Co;
             $isNonSummable = $lm->isAverage();
 
@@ -919,7 +979,7 @@ class SesiWigController extends Controller
                     } elseif ($isPolaritasNegatif) {
                         $targetPlusCarryOver = $t;
                         $runningCarryOver = 0;
-                    } elseif ($wig4TargetEqualsCo && $isWig4) {
+                    } elseif ($wig4TargetEqualsCo && $isWig4Co) {
                         $targetPlusCarryOver = $t;
                         $runningCarryOver = 0;
                     } else {
@@ -968,7 +1028,8 @@ class SesiWigController extends Controller
                         }
                     }
                 }
-                if ($ulpsOfThisUp3->isNotEmpty() && $hasUlpTargetsForSid) {
+                $useUp3DirectMk = (!$isWig4Co && !empty($up3HasDirectTargets[$lm->id][$up3->id]));
+                if ($ulpsOfThisUp3->isNotEmpty() && $hasUlpTargetsForSid && !$useUp3DirectMk) {
                     $targetPlusCarryOver = 0;
                     $realisasi = 0;
                     $cntTarget = 0;
@@ -1007,7 +1068,7 @@ class SesiWigController extends Controller
                         } elseif ($isPolaritasNegatif) {
                             $targetPlusCarryOver = $t;
                             $runningCarryOver = 0;
-                        } elseif ($wig4TargetEqualsCo && $isWig4) {
+                        } elseif ($wig4TargetEqualsCo && $isWig4Co) {
                             $targetPlusCarryOver = $t;
                             $runningCarryOver = 0;
                         } else {
@@ -1047,7 +1108,7 @@ class SesiWigController extends Controller
             }
         }
 
-        return view('sesi-wigs.show', compact('sesi_wig', 'previousSesi', 'wigs', 'lms', 'units', 'wig_bulan', 'lm_unit', 'leaderboard', 'lmMenangKalah', 'presenters', 'up3s', 'filteredUp3sByWig', 'allUlps', 'sesi_wigs_matrix', 'sesi_wigs_month', 'matrixTargets', 'matrixRealisasi', 'matrixKomitmen', 'isUlpLevel', 'isUp3Level', 'userMatrixGroup', 'canEditSesiWig', 'wigUnitData', 'targetBulan', 'prevBulan', 'calcCapaian', 'matrixTargetBulanan', 'matrixDefisitBulanLalu', 'wig4TargetEqualsCo'));
+        return view('sesi-wigs.show', compact('sesi_wig', 'previousSesi', 'wigs', 'lms', 'units', 'wig_bulan', 'lm_unit', 'leaderboard', 'lmMenangKalah', 'presenters', 'up3s', 'filteredUp3sByWig', 'allUlps', 'sesi_wigs_matrix', 'sesi_wigs_month', 'matrixTargets', 'matrixRealisasi', 'matrixKomitmen', 'isUlpLevel', 'isUp3Level', 'userMatrixGroup', 'canEditSesiWig', 'wigUnitData', 'targetBulan', 'prevBulan', 'calcCapaian', 'matrixTargetBulanan', 'matrixDefisitBulanLalu', 'wig4TargetEqualsCo', 'up3HasDirectTargets'));
     }
 
     public function drawPresenter(Request $request, SesiWig $sesi_wig)

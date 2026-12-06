@@ -155,9 +155,30 @@ class SesiWigReportExport implements FromView, WithStyles
         }
 
         // 6. Rollup ULP -> UP3 -> UID
+        $isWig4Fn = function($wigObj) {
+            if (!$wigObj) return false;
+            $judul = strtolower($wigObj->judul ?? '');
+            $div = is_array($wigObj->divisi ?? null) ? implode(' ', $wigObj->divisi) : (string)($wigObj->divisi ?? '');
+            return (bool) preg_match('/(wig\s*[-_]?\s*(4|iv)\b|frequency\s*rate|zero\s*accident|accident|k3l?\b|keselamatan)/i', $judul . ' ' . $div);
+        };
+
+        $up3HasDirectTargets = [];
+        foreach ($lms as $lm) {
+            foreach ($up3s as $up3) {
+                foreach ($sesiWigs as $sw) {
+                    if (($matrixTargets[$lm->id][$up3->id][$sw->id] ?? 0) > 0) {
+                        $up3HasDirectTargets[$lm->id][$up3->id] = true;
+                        break;
+                    }
+                }
+            }
+        }
+
         $nonSummableSatuans = [1, 2, 14];
         foreach ($lms as $lm) {
             $isNonSummable = $lm->isAverage();
+            $wigOfLmRollup = $wigs->where('id', $lm->wig_id)->first() ?? ($lm->wig ?? null);
+            $isWig4Rollup = $isWig4Fn($wigOfLmRollup);
             foreach ($sesiWigs as $sw) {
                 // Average ULP if non-summable
                 if ($isNonSummable) {
@@ -188,7 +209,9 @@ class SesiWigReportExport implements FromView, WithStyles
                             }
                         }
                         if ($isNonSummable) {
-                            $matrixTargets[$lm->id][$up3->id][$sw->id] = $cT > 0 ? ($sumT / $cT) : $sumT;
+                            if ($isWig4Rollup || !isset($matrixTargets[$lm->id][$up3->id][$sw->id]) || $matrixTargets[$lm->id][$up3->id][$sw->id] == 0) {
+                                $matrixTargets[$lm->id][$up3->id][$sw->id] = $cT > 0 ? ($sumT / $cT) : $sumT;
+                            }
                             $matrixRealisasi[$lm->id][$up3->id][$sw->id] = $cR > 0 ? ($sumR / $cR) : $sumR;
                             if ($hasAnyUlpK) {
                                 $matrixKomitmen[$lm->id][$up3->id][$sw->id] = ['komitmen' => $cK > 0 ? ($sumK / $cK) : 0];
@@ -311,10 +334,7 @@ class SesiWigReportExport implements FromView, WithStyles
             $isPercent = (($lm->satuan_id ?? null) == 1) || (trim($lm->satuan->name ?? '') === '%');
             $isPolaritasNegatif = strtolower(trim($lm->polaritas ?? 'positif')) === 'negatif' || ($lm->polaritas === '3');
             $wigOfLmCo = $wigs->where('id', $lm->wig_id)->first() ?? ($lm->wig ?? null);
-            $wigJudulCo = strtolower($wigOfLmCo->judul ?? '');
-            $wigIdCo = (int)($wigOfLmCo->id ?? $lm->wig_id ?? 0);
-            $wigDivCo = is_array($wigOfLmCo->divisi ?? null) ? implode(' ', $wigOfLmCo->divisi) : (string)($wigOfLmCo->divisi ?? '');
-            $isWig4Co = ($wigIdCo === 4) || preg_match('/(wig\s*[-_]?\s*(4|iv)\b|keandalan|k3|keselamatan|frequency\s*rate|accident|inspekta|ccv|peningkatan\s*kepuasan\s*pelanggan)/i', $wigJudulCo) || str_contains(strtolower($wigDivCo), 'k3l');
+            $isWig4Co = $isWig4Fn($wigOfLmCo);
             $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif && !$isWig4Co;
             $isNonSummable = $lm->isAverage();
 
@@ -355,18 +375,32 @@ class SesiWigReportExport implements FromView, WithStyles
                 $ulpsOfUp3 = $allUlps->where('parent_id', $up3->id);
                 $sumTCur = 0; $cntTCur = 0;
                 $sumDefUlp = 0;
+                $sumRPrevUlp = 0; $cntRPrevUlp = 0;
                 if ($ulpsOfUp3->isNotEmpty()) {
                     foreach ($ulpsOfUp3 as $u) {
                         $tCur = $matrixTargetBulanan[$lm->id][$u->id] ?? 0;
                         if ($tCur > 0) { $sumTCur += $tCur; $cntTCur++; }
                         $sumDefUlp += $matrixDefisitBulanLalu[$lm->id][$u->id] ?? 0;
+                        $rPU = $prevRealUlp[$u->id] ?? 0;
+                        if ($rPU > 0) { $sumRPrevUlp += $rPU; $cntRPrevUlp++; }
                     }
                 }
-                if ($ulpsOfUp3->isNotEmpty() && $sumTCur > 0) {
+
+                $hasDirectUp3CurMonthly = isset($curMonthlyBdMap[$lm->id][$up3->id]) && $curMonthlyBdMap[$lm->id][$up3->id] > 0;
+                $hasDirectUp3CurWeekly = !empty($up3HasDirectTargets[$lm->id][$up3->id]);
+                if ($hasDirectUp3CurMonthly) {
+                    $up3HasDirectTargets[$lm->id][$up3->id] = true;
+                }
+
+                $useUp3Direct = (!$isWig4Co && ($hasDirectUp3CurMonthly || $hasDirectUp3CurWeekly))
+                    || ($ulpsOfUp3->isEmpty())
+                    || ($sumTCur <= 0);
+
+                if (!$useUp3Direct) {
                     $matrixTargetBulanan[$lm->id][$up3->id] = $isNonSummable ? ($cntTCur > 0 ? $sumTCur / $cntTCur : 0) : round($sumTCur, 2);
                     $matrixDefisitBulanLalu[$lm->id][$up3->id] = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][$up3->id] ?? 0) > 0) ? ($isNonSummable ? ($cntTCur > 0 ? $sumDefUlp / $cntTCur : 0) : round($sumDefUlp, 2)) : 0;
                 } else {
-                    if (isset($curMonthlyBdMap[$lm->id][$up3->id]) && $curMonthlyBdMap[$lm->id][$up3->id] > 0) {
+                    if ($hasDirectUp3CurMonthly) {
                         $matrixTargetBulanan[$lm->id][$up3->id] = $curMonthlyBdMap[$lm->id][$up3->id];
                     } else {
                         $sumT = 0; $cntT = 0;
@@ -387,8 +421,13 @@ class SesiWigReportExport implements FromView, WithStyles
                                 : array_sum($up3PrevBd['weekly']);
                         }
                     }
-                    $rPrev = $isNonSummable ? ($prevRealMap[$lm->id][$up3->id]['avg'] ?? 0) : ($prevRealMap[$lm->id][$up3->id]['sum'] ?? 0);
-                    $matrixDefisitBulanLalu[$lm->id][$up3->id] = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][$up3->id] ?? 0) > 0) ? max(0, round($tPrev - $rPrev, 2)) : 0;
+                    $rPrevDirect = $isNonSummable ? ($prevRealMap[$lm->id][$up3->id]['avg'] ?? 0) : ($prevRealMap[$lm->id][$up3->id]['sum'] ?? 0);
+                    $rPrev = $rPrevDirect > 0 ? $rPrevDirect : ($isNonSummable ? ($cntRPrevUlp > 0 ? $sumRPrevUlp / $cntRPrevUlp : 0) : $sumRPrevUlp);
+                    if ($tPrev > 0) {
+                        $matrixDefisitBulanLalu[$lm->id][$up3->id] = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][$up3->id] ?? 0) > 0) ? max(0, round($tPrev - $rPrev, 2)) : 0;
+                    } else {
+                        $matrixDefisitBulanLalu[$lm->id][$up3->id] = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][$up3->id] ?? 0) > 0) ? ($isNonSummable ? ($cntTCur > 0 ? $sumDefUlp / $cntTCur : 0) : round($sumDefUlp, 2)) : 0;
+                    }
                 }
             }
 
@@ -470,6 +509,7 @@ class SesiWigReportExport implements FromView, WithStyles
             'matrixTargetBulanan' => $matrixTargetBulanan,
             'matrixDefisitBulanLalu' => $matrixDefisitBulanLalu,
             'wig4TargetEqualsCo' => (bool) \Illuminate\Support\Facades\Cache::get('wig4_target_awal_equals_co', false),
+            'up3HasDirectTargets' => $up3HasDirectTargets,
             'detailKomitmens' => $detailKomitmens,
             'calcCapaian' => $calcCapaian,
             'isUlpLevel' => $isUlpLevel,
