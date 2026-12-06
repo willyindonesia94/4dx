@@ -737,7 +737,12 @@ class SesiWigController extends Controller
         foreach ($lms as $lm) {
             $isPercent = (($lm->satuan_id ?? null) == 1) || (trim($lm->satuan->name ?? '') === '%');
             $isPolaritasNegatif = strtolower(trim($lm->polaritas ?? 'positif')) === 'negatif' || ($lm->polaritas === '3');
-            $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif;
+            $wigOfLmCo = $wigs->where('id', $lm->wig_id)->first() ?? ($lm->wig ?? null);
+            $wigJudulCo = strtolower($wigOfLmCo->judul ?? '');
+            $wigIdCo = (int)($wigOfLmCo->id ?? $lm->wig_id ?? 0);
+            $wigDivCo = is_array($wigOfLmCo->divisi ?? null) ? implode(' ', $wigOfLmCo->divisi) : (string)($wigOfLmCo->divisi ?? '');
+            $isWig4Co = ($wigIdCo === 4) || preg_match('/(wig\s*[-_]?\s*(4|iv)\b|keandalan|k3|keselamatan|frequency\s*rate|accident|inspekta|ccv|peningkatan\s*kepuasan\s*pelanggan)/i', $wigJudulCo) || str_contains(strtolower($wigDivCo), 'k3l');
+            $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif && !$isWig4Co;
             $isNonSummable = $lm->isAverage();
 
             // A. Target Bulanan Bulan Berjalan & Defisit Bulan Lalu untuk ULP
@@ -777,14 +782,16 @@ class SesiWigController extends Controller
             // B. Target Bulanan Bulan Berjalan & Defisit Bulan Lalu untuk UP3
             foreach ($up3s as $up3) {
                 $ulpsOfUp3 = $allUlps->where('parent_id', $up3->id);
+                $sumTCur = 0; $cntTCur = 0;
+                $sumDefUlp = 0;
                 if ($ulpsOfUp3->isNotEmpty()) {
-                    $sumTCur = 0; $cntTCur = 0;
-                    $sumDefUlp = 0;
                     foreach ($ulpsOfUp3 as $u) {
                         $tCur = $matrixTargetBulanan[$lm->id][$u->id] ?? 0;
                         if ($tCur > 0) { $sumTCur += $tCur; $cntTCur++; }
                         $sumDefUlp += $matrixDefisitBulanLalu[$lm->id][$u->id] ?? 0;
                     }
+                }
+                if ($ulpsOfUp3->isNotEmpty() && $sumTCur > 0) {
                     $matrixTargetBulanan[$lm->id][$up3->id] = $isNonSummable ? ($cntTCur > 0 ? $sumTCur / $cntTCur : 0) : round($sumTCur, 2);
                     $matrixDefisitBulanLalu[$lm->id][$up3->id] = ($isEligibleCarryOver && ($matrixTargetBulanan[$lm->id][$up3->id] ?? 0) > 0) ? ($isNonSummable ? ($cntTCur > 0 ? $sumDefUlp / $cntTCur : 0) : round($sumDefUlp, 2)) : 0;
                 } else {
@@ -850,7 +857,12 @@ class SesiWigController extends Controller
         foreach ($lms as $lm) {
             $isPercent = (($lm->satuan_id ?? null) == 1) || (trim($lm->satuan->name ?? '') === '%');
             $isPolaritasNegatif = strtolower(trim($lm->polaritas ?? 'positif')) === 'negatif' || ($lm->polaritas === '3');
-            $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif;
+            $wigOfLmCo = $wigs->where('id', $lm->wig_id)->first() ?? ($lm->wig ?? null);
+            $wigJudulCo = strtolower($wigOfLmCo->judul ?? '');
+            $wigIdCo = (int)($wigOfLmCo->id ?? $lm->wig_id ?? 0);
+            $wigDivCo = is_array($wigOfLmCo->divisi ?? null) ? implode(' ', $wigOfLmCo->divisi) : (string)($wigOfLmCo->divisi ?? '');
+            $isWig4Co = ($wigIdCo === 4) || preg_match('/(wig\s*[-_]?\s*(4|iv)\b|keandalan|k3|keselamatan|frequency\s*rate|accident|inspekta|ccv|peningkatan\s*kepuasan\s*pelanggan)/i', $wigJudulCo) || str_contains(strtolower($wigDivCo), 'k3l');
+            $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif && !$isWig4Co;
             $isNonSummable = $lm->isAverage();
 
             $wigOfLm = $wigs->where('id', $lm->wig_id)->first() ?? ($lm->wig ?? null);
@@ -936,7 +948,16 @@ class SesiWigController extends Controller
 
             foreach ($lmUp3s as $up3) {
                 $ulpsOfThisUp3 = $allUlps->where('parent_id', $up3->id);
+                $hasUlpTargetsForSid = false;
                 if ($ulpsOfThisUp3->isNotEmpty()) {
+                    foreach ($ulpsOfThisUp3 as $u) {
+                        if (($ulpTargetPlusCOMaps[$u->id][$sid] ?? 0) > 0) {
+                            $hasUlpTargetsForSid = true;
+                            break;
+                        }
+                    }
+                }
+                if ($ulpsOfThisUp3->isNotEmpty() && $hasUlpTargetsForSid) {
                     $targetPlusCarryOver = 0;
                     $realisasi = 0;
                     $cntTarget = 0;

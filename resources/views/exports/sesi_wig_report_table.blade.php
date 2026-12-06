@@ -206,7 +206,18 @@
                 // 2. UP3
                 foreach ($up3s as $up3) {
                     $ulpsOfThisUp3 = $allUlps->where('parent_id', $up3->id);
+                    $hasUlpTargets = false;
                     if ($ulpsOfThisUp3->isNotEmpty()) {
+                        foreach ($ulpsOfThisUp3 as $u) {
+                            foreach ($sesiWigs as $swCheck) {
+                                if (($lmUnitData[$u->id][$swCheck->id]['target'] ?? 0) > 0) {
+                                    $hasUlpTargets = true;
+                                    break 2;
+                                }
+                            }
+                        }
+                    }
+                    if ($ulpsOfThisUp3->isNotEmpty() && $hasUlpTargets) {
                         $kumUp3Real = 0;
                         foreach ($sesiWigs as $swIdx => $sw) {
                             $tSum = 0;

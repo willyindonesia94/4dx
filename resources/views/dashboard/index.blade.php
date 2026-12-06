@@ -544,7 +544,7 @@
                                                                 <td class="px-1 py-1 border border-gray-300 text-right font-black text-amber-900 bg-amber-50/50 whitespace-nowrap">{{ $formatLmValue($uidDefisitBulanLalu, $lm->satuan->name ?? '') }}</td>
                                                                 @foreach($sesi_wigs_matrix as $sw)
                                                                     @php
-                                                                        $uidTarget = $matrixTargets[$lm->id][1][$sw->id] ?? 0;
+                                                                        $uidTarget = $matrixTargetPlusCO[$lm->id][1][$sw->id] ?? ($matrixTargets[$lm->id][1][$sw->id] ?? 0);
                                                                         $uidRealisasi = $matrixRealisasi[$lm->id][1][$sw->id] ?? 0;
                                                                         if ($uidRealisasi > 0) {
                                                                             $totalUidRealisasiBulan += $uidRealisasi;
@@ -605,7 +605,7 @@
                                                                     <td class="px-1 py-1 border border-gray-300 text-right font-black text-amber-900 bg-amber-50/50 whitespace-nowrap">{{ $formatLmValue($up3DefisitBulanLalu, $lm->satuan->name ?? '') }}</td>
                                                                     @foreach($sesi_wigs_matrix as $sw)
                                                                         @php
-                                                                            $up3Target = $matrixTargets[$lm->id][$up3->id][$sw->id] ?? 0;
+                                                                            $up3Target = $matrixTargetPlusCO[$lm->id][$up3->id][$sw->id] ?? ($matrixTargets[$lm->id][$up3->id][$sw->id] ?? 0);
                                                                             $up3Realisasi = $matrixRealisasi[$lm->id][$up3->id][$sw->id] ?? 0;
                                                                             if ($up3Realisasi > 0) {
                                                                                 $totalUp3RealisasiBulan += $up3Realisasi;
@@ -663,7 +663,7 @@
                                                                         <td class="px-1 py-1 border border-gray-300 text-right font-medium text-amber-800 bg-amber-50/30 whitespace-nowrap">{{ $formatLmValue($ulpDefisitBulanLalu, $lm->satuan->name ?? '') }}</td>
                                                                         @foreach($sesi_wigs_matrix as $sw)
                                                                             @php
-                                                                                $target = $matrixTargets[$lm->id][$u->id][$sw->id] ?? 0;
+                                                                                $target = $matrixTargetPlusCO[$lm->id][$u->id][$sw->id] ?? ($matrixTargets[$lm->id][$u->id][$sw->id] ?? 0);
                                                                                 $realisasi = $matrixRealisasi[$lm->id][$u->id][$sw->id] ?? 0;
                                                                                 if ($realisasi > 0) {
                                                                                     $totalUlpRealisasiBulan += $realisasi;
