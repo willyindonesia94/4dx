@@ -174,19 +174,24 @@ class SesiWigReportExport implements FromView, WithStyles
                     if ($ulpsOfUp3->isNotEmpty()) {
                         $sumT = 0; $sumR = 0; $sumK = 0;
                         $cT = 0; $cR = 0; $cK = 0;
+                        $hasAnyUlpK = false;
                         foreach ($ulpsOfUp3 as $ulp) {
                             $t = $matrixTargets[$lm->id][$ulp->id][$sw->id] ?? 0;
                             $r = $matrixRealisasi[$lm->id][$ulp->id][$sw->id] ?? 0;
                             $k = $matrixKomitmen[$lm->id][$ulp->id][$sw->id]['komitmen'] ?? null;
                             if ($t > 0) { $sumT += $t; $cT++; }
                             if ($r > 0) { $sumR += $r; $cR++; }
-                            if ($k !== null) { $sumK += (float)$k; $cK++; }
+                            if ($k !== null && $k !== '') {
+                                $hasAnyUlpK = true;
+                                $sumK += (float)$k;
+                                if ((float)$k > 0) { $cK++; }
+                            }
                         }
                         if ($isNonSummable) {
                             $matrixTargets[$lm->id][$up3->id][$sw->id] = $cT > 0 ? ($sumT / $cT) : $sumT;
                             $matrixRealisasi[$lm->id][$up3->id][$sw->id] = $cR > 0 ? ($sumR / $cR) : $sumR;
-                            if ($sumK > 0) {
-                                $matrixKomitmen[$lm->id][$up3->id][$sw->id] = ['komitmen' => $cK > 0 ? ($sumK / $cK) : $sumK];
+                            if ($hasAnyUlpK) {
+                                $matrixKomitmen[$lm->id][$up3->id][$sw->id] = ['komitmen' => $cK > 0 ? ($sumK / $cK) : 0];
                             }
                         } else {
                             if (!isset($matrixTargets[$lm->id][$up3->id][$sw->id]) || $matrixTargets[$lm->id][$up3->id][$sw->id] == 0) {
@@ -195,8 +200,8 @@ class SesiWigReportExport implements FromView, WithStyles
                             if (!isset($matrixRealisasi[$lm->id][$up3->id][$sw->id]) || $matrixRealisasi[$lm->id][$up3->id][$sw->id] == 0) {
                                 $matrixRealisasi[$lm->id][$up3->id][$sw->id] = $sumR;
                             }
-                            if (!isset($matrixKomitmen[$lm->id][$up3->id][$sw->id]) && $sumK > 0) {
-                                $matrixKomitmen[$lm->id][$up3->id][$sw->id] = ['komitmen' => $sumK];
+                            if ($hasAnyUlpK) {
+                                $matrixKomitmen[$lm->id][$up3->id][$sw->id] = ['komitmen' => round($sumK, 2)];
                             }
                         }
                     }
