@@ -149,6 +149,8 @@
                     || str_contains(strtolower($lm->judul_lm ?? ''), 'kwh');
                 $isPercent = (($lm->satuan_id ?? null) == 1) || (trim($lm->satuan->name ?? '') === '%');
                 $isPolaritasNegatif = strtolower(trim($lm->polaritas ?? 'positif')) === 'negatif' || ($lm->polaritas === '3');
+                $isWig4Lm = ((int)($wig->id ?? $lm->wig_id ?? 0) === 4) || preg_match('/(wig\s*[-_]?\s*(4|iv)\b|keandalan|k3|keselamatan|frequency\s*rate|accident|inspekta|ccv|peningkatan\s*kepuasan\s*pelanggan)/i', strtolower($wig->judul ?? ''));
+                $isWig4DirectTargetMode = !empty($wig4TargetEqualsCo) && $isWig4Lm;
                 $isEligibleCarryOver = !$isPercent && !$isPolaritasNegatif;
                 $isNonSummable = method_exists($lm, 'isAverage') ? $lm->isAverage() : (($lm->tipe_agregasi ?? '') === 'average');
 
@@ -170,7 +172,7 @@
                             $tPlusCO = $t;
                             $co = round($tPlusCO - $r, 2);
                             $runningCO = 0;
-                        } elseif ($isPolaritasNegatif) {
+                        } elseif ($isPolaritasNegatif || $isWig4DirectTargetMode) {
                             $tPlusCO = $t;
                             $co = 0;
                             $runningCO = 0;
@@ -273,7 +275,7 @@
                                 $tPlusCO = $t;
                                 $co = round($tPlusCO - $r, 2);
                                 $runningCO = 0;
-                            } elseif ($isPolaritasNegatif) {
+                            } elseif ($isPolaritasNegatif || $isWig4DirectTargetMode) {
                                 $tPlusCO = $t;
                                 $co = 0;
                                 $runningCO = 0;

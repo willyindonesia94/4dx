@@ -87,6 +87,7 @@ Route::middleware('auth')->group(function () {
     Route::post('sesi-wigs/{sesi_wig}/komitmen', [\App\Http\Controllers\SesiWigController::class, 'saveKomitmen'])->name('sesi-wigs.save-komitmen');
     Route::post('sesi-wigs/{sesi_wig}/komitmen/delete', [\App\Http\Controllers\SesiWigController::class, 'deleteKomitmen'])->name('sesi-wigs.delete-komitmen');
     Route::post('sesi-wigs/{sesi_wig}/toggle-komitmen-lock', [\App\Http\Controllers\SesiWigController::class, 'toggleKomitmenLock'])->name('sesi-wigs.toggle-komitmen-lock');
+    Route::post('sesi-wigs/toggle-wig4-target-mode', [\App\Http\Controllers\SesiWigController::class, 'toggleWig4TargetMode'])->name('sesi-wigs.toggle-wig4-target-mode');
     
     // API Routes for Form Komitmen LM (Per Unit & LM)
     Route::get('sesi-wigs/{sesi_wig}/komitmen/{lm_id}/{unit_id}', [\App\Http\Controllers\SesiWigKomitmenController::class, 'show'])->name('sesi-wigs.komitmen.show');

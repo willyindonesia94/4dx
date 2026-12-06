@@ -469,6 +469,7 @@ class SesiWigReportExport implements FromView, WithStyles
             'matrixKomitmen' => $matrixKomitmen,
             'matrixTargetBulanan' => $matrixTargetBulanan,
             'matrixDefisitBulanLalu' => $matrixDefisitBulanLalu,
+            'wig4TargetEqualsCo' => (bool) \Illuminate\Support\Facades\Cache::get('wig4_target_awal_equals_co', false),
             'detailKomitmens' => $detailKomitmens,
             'calcCapaian' => $calcCapaian,
             'isUlpLevel' => $isUlpLevel,

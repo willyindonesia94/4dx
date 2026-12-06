@@ -856,6 +856,7 @@ class SesiWigController extends Controller
         }
 
         // Calculate MenangKalah dynamically from Matrix data for THIS SESSION ($sesi_wig->id)
+        $wig4TargetEqualsCo = (bool) \Illuminate\Support\Facades\Cache::get('wig4_target_awal_equals_co', false);
         $lmMenangKalah = [];
         foreach ($lms as $lm) {
             $lmMenangKalah[$lm->id] = ['up3' => ['menang' => [], 'kalah' => []], 'ulp' => ['menang' => [], 'kalah' => []]];
@@ -916,6 +917,9 @@ class SesiWigController extends Controller
                         $targetPlusCarryOver = $t;
                         $runningCarryOver = 0;
                     } elseif ($isPolaritasNegatif) {
+                        $targetPlusCarryOver = $t;
+                        $runningCarryOver = 0;
+                    } elseif ($wig4TargetEqualsCo && $isWig4) {
                         $targetPlusCarryOver = $t;
                         $runningCarryOver = 0;
                     } else {
@@ -1003,6 +1007,9 @@ class SesiWigController extends Controller
                         } elseif ($isPolaritasNegatif) {
                             $targetPlusCarryOver = $t;
                             $runningCarryOver = 0;
+                        } elseif ($wig4TargetEqualsCo && $isWig4) {
+                            $targetPlusCarryOver = $t;
+                            $runningCarryOver = 0;
                         } else {
                             if ($swIdx === 0) {
                                 $targetPlusCarryOver = round($t + $defisitBulanLaluUnit, 2);
@@ -1040,7 +1047,7 @@ class SesiWigController extends Controller
             }
         }
 
-        return view('sesi-wigs.show', compact('sesi_wig', 'previousSesi', 'wigs', 'lms', 'units', 'wig_bulan', 'lm_unit', 'leaderboard', 'lmMenangKalah', 'presenters', 'up3s', 'filteredUp3sByWig', 'allUlps', 'sesi_wigs_matrix', 'sesi_wigs_month', 'matrixTargets', 'matrixRealisasi', 'matrixKomitmen', 'isUlpLevel', 'isUp3Level', 'userMatrixGroup', 'canEditSesiWig', 'wigUnitData', 'targetBulan', 'prevBulan', 'calcCapaian', 'matrixTargetBulanan', 'matrixDefisitBulanLalu'));
+        return view('sesi-wigs.show', compact('sesi_wig', 'previousSesi', 'wigs', 'lms', 'units', 'wig_bulan', 'lm_unit', 'leaderboard', 'lmMenangKalah', 'presenters', 'up3s', 'filteredUp3sByWig', 'allUlps', 'sesi_wigs_matrix', 'sesi_wigs_month', 'matrixTargets', 'matrixRealisasi', 'matrixKomitmen', 'isUlpLevel', 'isUp3Level', 'userMatrixGroup', 'canEditSesiWig', 'wigUnitData', 'targetBulan', 'prevBulan', 'calcCapaian', 'matrixTargetBulanan', 'matrixDefisitBulanLalu', 'wig4TargetEqualsCo'));
     }
 
     public function drawPresenter(Request $request, SesiWig $sesi_wig)
@@ -1198,6 +1205,39 @@ class SesiWigController extends Controller
             return response()->json([
                 'success' => true,
                 'is_unlocked' => $sesi_wig->is_komitmen_unlocked,
+                'message' => $msg,
+            ]);
+        }
+
+        return redirect()->back()->with('success', $msg);
+    }
+
+    public function toggleWig4TargetMode(Request $request)
+    {
+        $user = auth()->user();
+        $isUIDAdmin = $user && (
+            $user->hasAnyRole(['Super Admin', 'Perencanaan UID']) ||
+            in_array($user->role_name, ['Super Admin', 'Perencanaan UID']) ||
+            strtolower($user->role_name ?? '') === 'super admin' ||
+            strtolower($user->role_name ?? '') === 'perencanaan uid'
+        );
+
+        if (!$isUIDAdmin) {
+            abort(403, 'Akses Ditolak: Hanya Super Admin dan Perencanaan UID yang dapat mengubah mode perhitungan WIG 4.');
+        }
+
+        $current = (bool) \Illuminate\Support\Facades\Cache::get('wig4_target_awal_equals_co', false);
+        $next = !$current;
+        \Illuminate\Support\Facades\Cache::forever('wig4_target_awal_equals_co', $next);
+
+        $msg = $next
+            ? 'Mode WIG 4 (Target Awal = Target + CO setiap minggu, tanpa target bulanan & floor 10%) berhasil DIAKTIFKAN.'
+            : 'Mode WIG 4 dikembalikan ke perhitungan STANDAR (existing).';
+
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'wig4_target_equals_co' => $next,
                 'message' => $msg,
             ]);
         }
