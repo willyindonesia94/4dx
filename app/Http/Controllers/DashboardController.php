@@ -721,9 +721,38 @@ class DashboardController extends Controller
                 $targets = \Illuminate\Support\Facades\DB::table('breakdown_lms')
                     ->where('periode_start', '=', $swStart)
                     ->where('periode_end', '=', $swEnd)
+                    ->orderBy('id', 'asc')
                     ->get();
                 foreach ($targets as $t) {
                     $matrixTargets[$t->lm_id][$t->unit_id][$sw->id] = $t->angka_target;
+                }
+
+                if ($isMingguan) {
+                    $fallbackWeeklyTargets = \Illuminate\Support\Facades\DB::table('breakdown_lms')
+                        ->where('bulan', $sw->bulan)
+                        ->where('tahun', $sw->tahun)
+                        ->whereRaw('DATEDIFF(periode_end, periode_start) < 20')
+                        ->orderBy('periode_start', 'asc')
+                        ->orderBy('id', 'asc')
+                        ->get()
+                        ->groupBy(fn($row) => $row->lm_id . '_' . $row->unit_id);
+
+                    foreach ($fallbackWeeklyTargets as $key => $rowsGroup) {
+                        $firstRow = $rowsGroup->first();
+                        if (isset($matrixTargets[$firstRow->lm_id][$firstRow->unit_id][$sw->id])) {
+                            continue;
+                        }
+                        $matched = $rowsGroup->first(function($row) use ($swStart, $swEnd) {
+                            return $row->periode_start >= $swStart && $row->periode_start <= $swEnd;
+                        });
+                        if (!$matched) {
+                            $uniquePeriods = $rowsGroup->unique(fn($r) => $r->periode_start . '_' . $r->periode_end)->values();
+                            $matched = $uniquePeriods->get($w - 1);
+                        }
+                        if ($matched && (float)$matched->angka_target > 0) {
+                            $matrixTargets[$matched->lm_id][$matched->unit_id][$sw->id] = $matched->angka_target;
+                        }
+                    }
                 }
 
                 $realisasis = \Illuminate\Support\Facades\DB::table('realisasis')
@@ -906,7 +935,7 @@ class DashboardController extends Controller
         foreach ($prevBdRecords as $b) {
             $diff = Carbon::parse($b->periode_start)->diffInDays(Carbon::parse($b->periode_end));
             if ($diff >= 20) {
-                if (!isset($prevBdMap[$b->lm_id][$b->unit_id]['monthly'])) {
+                if (!isset($prevBdMap[$b->lm_id][$b->unit_id]['monthly']) && (float)$b->angka_target > 0) {
                     $prevBdMap[$b->lm_id][$b->unit_id]['monthly'] = (float)$b->angka_target;
                 }
             } else {
@@ -981,9 +1010,6 @@ class DashboardController extends Controller
 
                 $hasDirectUp3CurMonthly = isset($curMonthlyBdMap[$lm->id][$up3->id]) && $curMonthlyBdMap[$lm->id][$up3->id] > 0;
                 $hasDirectUp3CurWeekly = !empty($up3HasDirectTargets[$lm->id][$up3->id]);
-                if ($hasDirectUp3CurMonthly) {
-                    $up3HasDirectTargets[$lm->id][$up3->id] = true;
-                }
 
                 $useUp3Direct = (!$isWig4Co && ($hasDirectUp3CurMonthly || $hasDirectUp3CurWeekly))
                     || ($ulpsOfUp3->isEmpty())
