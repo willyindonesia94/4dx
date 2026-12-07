@@ -1007,7 +1007,8 @@ class SesiWigController extends Controller
                 $defisitBulanLaluUnit = $matrixDefisitBulanLalu[$lm->id][$ulp->id] ?? 0;
 
                 foreach($sesi_wigs_month as $swIdx => $sw) {
-                    $t = (float)($matrixTargets[$lm->id][$ulp->id][$sw->id] ?? 0);
+                    $tRaw = (float)($matrixTargets[$lm->id][$ulp->id][$sw->id] ?? 0);
+                    $t = $isRoundUpCo ? (int)ceil(round($tRaw, 2)) : $tRaw;
                     $r = (float)($matrixRealisasi[$lm->id][$ulp->id][$sw->id] ?? 0);
                     
                     if ($isPercent) {
@@ -1030,6 +1031,9 @@ class SesiWigController extends Controller
                             } else {
                                 $targetPlusCarryOver = max($t, round($t + $runningCarryOver, 2));
                             }
+                        }
+                        if ($isRoundUpCo) {
+                            $targetPlusCarryOver = (int)ceil(round($targetPlusCarryOver, 2));
                         }
                         $coVal = round($targetPlusCarryOver - $r, 2);
                         $runningCarryOver = $isRoundUpCo ? (int)ceil($coVal) : $coVal;
@@ -1084,7 +1088,7 @@ class SesiWigController extends Controller
                         $targetPlusCarryOver = $cntTarget > 0 ? round($targetPlusCarryOver / $cntTarget, 2) : 0;
                         $realisasi = $cntReal > 0 ? round($realisasi / $cntReal, 2) : 0;
                     } else {
-                        $targetPlusCarryOver = round($targetPlusCarryOver, 2);
+                        $targetPlusCarryOver = $isRoundUpCo ? (int)ceil(round($targetPlusCarryOver, 2)) : round($targetPlusCarryOver, 2);
                         $realisasi = round($realisasi, 2);
                     }
                 } else {
@@ -1097,7 +1101,8 @@ class SesiWigController extends Controller
                     $realisasi = 0;
 
                     foreach($sesi_wigs_month as $swIdx => $sw) {
-                        $t = (float)($matrixTargets[$lm->id][$up3->id][$sw->id] ?? 0);
+                        $tRaw = (float)($matrixTargets[$lm->id][$up3->id][$sw->id] ?? 0);
+                        $t = $isRoundUpCo ? (int)ceil(round($tRaw, 2)) : $tRaw;
                         $r = (float)($matrixRealisasi[$lm->id][$up3->id][$sw->id] ?? 0);
                         
                         if ($isPercent) {
@@ -1120,6 +1125,9 @@ class SesiWigController extends Controller
                                 } else {
                                     $targetPlusCarryOver = max($t, round($t + $runningCarryOver, 2));
                                 }
+                            }
+                            if ($isRoundUpCo) {
+                                $targetPlusCarryOver = (int)ceil(round($targetPlusCarryOver, 2));
                             }
                             $coVal = round($targetPlusCarryOver - $r, 2);
                             $runningCarryOver = $isRoundUpCo ? (int)ceil($coVal) : $coVal;

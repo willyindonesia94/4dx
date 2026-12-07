@@ -1177,7 +1177,8 @@ class DashboardController extends Controller
                 $targetBulananUnit = $matrixTargetBulanan[$lm->id][$unitId] ?? 0;
                 $defisitBulanLaluUnit = $matrixDefisitBulanLalu[$lm->id][$unitId] ?? 0;
                 foreach ($sesi_wigs_matrix->values() as $swIdx => $sw) {
-                    $t = (float)($matrixTargets[$lm->id][$unitId][$sw->id] ?? 0);
+                    $tRaw = (float)($matrixTargets[$lm->id][$unitId][$sw->id] ?? 0);
+                    $t = $isRoundUpCo ? (int)ceil(round($tRaw, 2)) : $tRaw;
                     $r = (float)($matrixRealisasi[$lm->id][$unitId][$sw->id] ?? 0);
                     if ($isPercent || $isPolaritasNegatif || ($wig4TargetEqualsCo && $isWig4Lm)) {
                         $tPlusCO = $t;
@@ -1194,6 +1195,9 @@ class DashboardController extends Controller
                             } else {
                                 $tPlusCO = max($t, round($t + $runningCO, 2));
                             }
+                        }
+                        if ($isRoundUpCo) {
+                            $tPlusCO = (int)ceil(round($tPlusCO, 2));
                         }
                         $coVal = round($tPlusCO - $r, 2);
                         $runningCO = $isRoundUpCo ? (int)ceil($coVal) : $coVal;
@@ -1231,7 +1235,7 @@ class DashboardController extends Controller
                             $sumT += $tVal;
                             if ($tVal > 0) $cntT++;
                         }
-                        $matrixTargetPlusCO[$lm->id][$up3->id][$sw->id] = $isNonSummable ? ($cntT > 0 ? round($sumT / $cntT, 2) : 0) : round($sumT, 2);
+                        $matrixTargetPlusCO[$lm->id][$up3->id][$sw->id] = $isNonSummable ? ($cntT > 0 ? round($sumT / $cntT, 2) : 0) : ($isRoundUpCo ? (int)ceil(round($sumT, 2)) : round($sumT, 2));
                     }
                 } else {
                     $calcUnitSeries($up3->id);
@@ -1245,7 +1249,7 @@ class DashboardController extends Controller
                     $sumT += $tVal;
                     if ($tVal > 0) $cntT++;
                 }
-                $matrixTargetPlusCO[$lm->id][1][$sw->id] = $isNonSummable ? ($cntT > 0 ? round($sumT / $cntT, 2) : 0) : round($sumT, 2);
+                $matrixTargetPlusCO[$lm->id][1][$sw->id] = $isNonSummable ? ($cntT > 0 ? round($sumT / $cntT, 2) : 0) : ($isRoundUpCo ? (int)ceil(round($sumT, 2)) : round($sumT, 2));
             }
         }
 

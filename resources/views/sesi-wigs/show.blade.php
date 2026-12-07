@@ -673,7 +673,8 @@ $formatLmValue = function($value, $satuan) {
                                             $ulpDefisitBulanLalu = $matrixDefisitBulanLalu[$lm->id][$u->id] ?? 0;
 
                                             foreach ($sesi_wigs_matrix as $swIdx => $sw) {
-                                                $t = (float)($matrixTargets[$lm->id][$u->id][$sw->id] ?? 0);
+                                                $tRaw = (float)($matrixTargets[$lm->id][$u->id][$sw->id] ?? 0);
+                                                $t = $isRoundUpCarryOver ? (int)ceil(round($tRaw, 2)) : $tRaw;
                                                 $r = (float)($matrixRealisasi[$lm->id][$u->id][$sw->id] ?? 0);
 
                                                 if ($isPercent) {
@@ -695,6 +696,9 @@ $formatLmValue = function($value, $satuan) {
                                                         } else {
                                                             $tPlusCO = max($t, round($t + $runningCO, 2));
                                                         }
+                                                    }
+                                                    if ($isRoundUpCarryOver) {
+                                                        $tPlusCO = (int)ceil(round($tPlusCO, 2));
                                                     }
                                                     $coRaw = round($tPlusCO - $r, 2);
                                                     $co = $isRoundUpCarryOver ? (int)ceil($coRaw) : $coRaw;
@@ -762,8 +766,8 @@ $formatLmValue = function($value, $satuan) {
 
                                                     $kumUp3Real += $rSum;
                                                     $lmUnitData[$up3->id][$sw->id] = [
-                                                        'target' => round($tSum, 2),
-                                                        'targetPlusCO' => round($tPlusCOSum, 2),
+                                                        'target' => $isRoundUpCarryOver ? (int)ceil(round($tSum, 2)) : round($tSum, 2),
+                                                        'targetPlusCO' => $isRoundUpCarryOver ? (int)ceil(round($tPlusCOSum, 2)) : round($tPlusCOSum, 2),
                                                         'carryOver' => $isRoundUpCarryOver ? (int)ceil(round($coSum, 2)) : round($coSum, 2),
                                                         'realisasi' => round($rSum, 2),
                                                         'kumulatifReal' => round($kumUp3Real, 2),
@@ -777,7 +781,8 @@ $formatLmValue = function($value, $satuan) {
                                                 $up3DefisitBulanLalu = $matrixDefisitBulanLalu[$lm->id][$up3->id] ?? 0;
 
                                                 foreach ($sesi_wigs_matrix as $swIdx => $sw) {
-                                                    $t = (float)($matrixTargets[$lm->id][$up3->id][$sw->id] ?? 0);
+                                                    $tRaw = (float)($matrixTargets[$lm->id][$up3->id][$sw->id] ?? 0);
+                                                    $t = $isRoundUpCarryOver ? (int)ceil(round($tRaw, 2)) : $tRaw;
                                                     $r = (float)($matrixRealisasi[$lm->id][$up3->id][$sw->id] ?? 0);
 
                                                     if ($isPercent) {
@@ -799,6 +804,9 @@ $formatLmValue = function($value, $satuan) {
                                                             } else {
                                                                 $tPlusCO = max($t, round($t + $runningCO, 2));
                                                             }
+                                                        }
+                                                        if ($isRoundUpCarryOver) {
+                                                            $tPlusCO = (int)ceil(round($tPlusCO, 2));
                                                         }
                                                         $coRaw = round($tPlusCO - $r, 2);
                                                         $co = $isRoundUpCarryOver ? (int)ceil($coRaw) : $coRaw;
@@ -846,8 +854,8 @@ $formatLmValue = function($value, $satuan) {
 
                                             $kumUidReal += $rSum;
                                             $lmUnitData[1][$sw->id] = [
-                                                'target' => round($tSum, 2),
-                                                'targetPlusCO' => round($tPlusCOSum, 2),
+                                                'target' => $isRoundUpCarryOver ? (int)ceil(round($tSum, 2)) : round($tSum, 2),
+                                                'targetPlusCO' => $isRoundUpCarryOver ? (int)ceil(round($tPlusCOSum, 2)) : round($tPlusCOSum, 2),
                                                 'carryOver' => $isRoundUpCarryOver ? (int)ceil(round($coSum, 2)) : round($coSum, 2),
                                                 'realisasi' => round($rSum, 2),
                                                 'kumulatifReal' => round($kumUidReal, 2),
